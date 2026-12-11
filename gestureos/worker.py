@@ -235,6 +235,7 @@ class Worker(QThread):
                             _LOG.write(json.dumps(dict(t=round(now, 3), role=role, pose=pose, stable=stable, conf=round(float(pc), 2),
                                 d8=round(features.tip_distance(hand.lm, 4, 8), 3), d12=round(features.tip_distance(hand.lm, 4, 12), 3),
                                 x=round(float(hand.lm[5, 0]), 4), y=round(float(hand.lm[5, 1]), 4), fps=round(fps, 1),
+                                lm=hand.lm.round(4).tolist(),  # all 21 landmarks, so a trace can be replayed through any classifier
                                 acts=[type(a).__name__ for a in acts])) + "\n")
                     for a in acts:
                         if isinstance(a, Paused):
