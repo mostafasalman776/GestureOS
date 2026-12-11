@@ -324,3 +324,12 @@ def test_drop_hand_on_face():
     h = Hand("Right", hand, 0.9)
     assert drop_faces([h], [(0.4, 0.2, 0.6, 0.6)]) == []
     assert drop_faces([h], [(0.0, 0.0, 0.2, 0.3)]) == [h]
+
+
+def test_hand_at_area_edge_puts_cursor_at_screen_edge():
+    f = MouseFSM(S)
+    f.update("point", pt(0.65, 0.45), 0)
+    x0, y0, x1, y1 = S.mouse_area
+    for k in range(1, 40):  # slow drift to past the right edge: relative gain alone would fall short
+        m = f.update("point", pt(0.65 + k * 0.006, 0.45), k / 30)[-1]
+    assert m.x == 1.0
