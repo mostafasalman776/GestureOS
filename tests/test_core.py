@@ -45,30 +45,77 @@ def pt(x=0.75, y=0.5):
     return lm
 
 
+def nomove(acts):
+    return [a for a in acts if not isinstance(a, Move)]
+
+
 def test_click_and_right_click():
     f = MouseFSM(S)
-    lm = make_hand("pinch_index")
-    assert not [a for a in f.update("pinch_index", lm, 0.0) if not isinstance(a, Move)]
-    assert not [a for a in f.update("pinch_index", lm, 0.2) if not isinstance(a, Move)]
-    assert LeftClick() in f.update("point", lm, 0.25)
+    lm, pt_ = make_hand("pinch_index"), make_hand("point")
+    assert not nomove(f.update("pinch_index", lm, 0.0))
+    assert not nomove(f.update("pinch_index", lm, 0.2))
+    assert LeftClick() in f.update("point", pt_, 0.25)
     r = make_hand("pinch_middle")
-    nomove = lambda acts: [a for a in acts if not isinstance(a, Move)]
-    assert nomove(f.update("pinch_middle", r, 1.0)) == [RightClick()]
-    assert nomove(f.update("pinch_middle", r, 1.1)) == []
+    assert nomove(f.update("pinch_middle", r, 1.0)) == []  # held less than command_hold
+    assert nomove(f.update("pinch_middle", r, 1.2)) == [RightClick()]
+    assert nomove(f.update("pinch_middle", r, 1.3)) == []
+
+
+def test_no_move_while_pinch_held_before_drag():
+    f = MouseFSM(S)
+    lm = make_hand("pinch_index")
+    assert any(isinstance(a, Move) for a in f.update("point", pt(), 0.0))
+    assert f.update("pinch_index", lm, 0.1) == []
+    assert f.update("pinch_index", lm, 0.3) == []
+    acts = f.update("pinch_index", lm, 0.6)
+    assert acts[0] == DragStart() and isinstance(acts[1], Move)
+
+
+def test_pinch_hysteresis():
+    f = MouseFSM(S)
+    lm = make_hand("pinch_index")
+    f.update("pinch_index", lm, 0.0)
+    assert nomove(f.update("none", lm, 0.1)) == []  # label lost, fingers still touching
+    far = lm.copy()
+    far[4] = far[8] + (S.pinch_release * 1.5 * palm_size(lm), 0, 0)
+    assert nomove(f.update("none", far, 0.2)) == [LeftClick()]
+
+
+def test_cooldown_after_left_click():
+    f = MouseFSM(S)
+    lm, r = make_hand("pinch_index"), make_hand("pinch_middle")
+    f.update("pinch_index", lm, 0.0)
+    assert LeftClick() in f.update("point", make_hand("point"), 0.1)
+    assert nomove(f.update("pinch_middle", r, 0.2)) == []
+    assert nomove(f.update("pinch_middle", r, 0.4)) == []  # held long enough but inside cooldown
+    assert nomove(f.update("pinch_middle", r, 0.5)) == [RightClick()]
+
+
+def test_one_euro():
+    f = OneEuro()
+    for i in range(100):
+        v = f(0.7, i / 30, 1.0, 0.02)
+    assert v == pytest.approx(0.7)
+    f = OneEuro()
+    for i in range(30):
+        f(0.0, i / 30, 2.1, 0.5)
+    for i in range(30, 36):
+        v = f(1.0, i / 30, 2.1, 0.5)
+    assert v > 0.8
 
 
 def test_drag_and_hand_lost():
     f = MouseFSM(S)
-    lm = make_hand("pinch_index")
+    lm, pt_ = make_hand("pinch_index"), make_hand("point")
     f.update("pinch_index", lm, 0.0)
     assert DragStart() in f.update("pinch_index", lm, 0.5)
     assert DragStart() not in f.update("pinch_index", lm, 0.6)
-    assert DragEnd() in f.update("point", lm, 0.7)
-    assert LeftClick() not in f.update("point", lm, 0.8)
-    f.update("pinch_index", lm, 1.0)
-    f.update("pinch_index", lm, 1.5)
-    assert f.update("pinch_index", None, 1.6) == [DragEnd()]
-    assert f.update(None, None, 1.7) == []
+    assert DragEnd() in f.update("point", pt_, 0.7)
+    assert LeftClick() not in f.update("point", pt_, 0.8)
+    f.update("pinch_index", lm, 1.2)
+    f.update("pinch_index", lm, 1.7)
+    assert f.update("pinch_index", None, 1.8) == [DragEnd()]
+    assert f.update(None, None, 1.9) == []
 
 
 def test_pause_resume():
@@ -92,10 +139,12 @@ def test_scroll_sign():
     lm = make_hand("two_fingers")
     lm[5, :2] = (0.7, 0.5)
     f.update("two_fingers", lm, 0)
+    assert not [a for a in f.update("two_fingers", lm, 0.1) if isinstance(a, Scroll)]
+    f.update("two_fingers", lm, 0.2)  # held command_hold: reference set here
     lm[5, 1] = 0.4  # hand moves up
-    assert Scroll(3) in f.update("two_fingers", lm, 0.1)
+    assert Scroll(3) in f.update("two_fingers", lm, 0.3)
     lm[5, 1] = 0.52
-    assert Scroll(-3) in f.update("two_fingers", lm, 0.2)
+    assert Scroll(-3) in f.update("two_fingers", lm, 0.4)
 
 
 def vol(d):
