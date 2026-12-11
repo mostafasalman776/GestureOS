@@ -74,7 +74,7 @@ Actions (frozen dataclasses): `Move(x, y)` (0..1 screen fraction), `LeftClick()`
 - Any pose except open_palm moves the cursor (user asked for free finger shape, 2026-12-11).
 - pinch_index: the pose label starts the pinch (not during cooldown). While pinching, the cursor is frozen (Heisenberg effect, Wolf et al. CHI 2020) until DragStart or release; moves resume while dragging. Held >= drag_after -> DragStart once. The pinch ends only when tip_distance(4, 8) > pinch_release (hysteresis, whatever pose label arrives) or on open_palm or hand lost: dragging -> DragEnd, else LeftClick. Two LeftClicks inside double_click_window make an OS double click on their own, no separate action.
 - pinch_middle: cursor frozen; RightClick once per entry after the pose is held command_hold.
-- two_fingers: after command_hold held, the vertical anchor at that moment is the reference; Scroll from its movement, 1 click per 0.03 of frame height, up = positive.
+- two_fingers: cursor holds still. After command_hold, the anchor height at that moment is the start point; the offset from it past a 0.03 dead zone sets a scroll speed (150 clicks/s per frame height) that keeps going until the pose changes, up = positive.
 - Cooldown: after LeftClick, RightClick or DragEnd, no RightClick, pinch start or scroll click for command_cooldown. Move is not affected.
 - open_palm: Paused(True) once, no moves until any other pose arrives, then Paused(False).
 - hand lost or none: no actions; an active drag ends with DragEnd.
