@@ -5,11 +5,6 @@ from PySide6.QtWidgets import QLabel
 
 from . import theme as T
 
-try:
-    import winsound
-except ImportError:  # not Windows: no sound, the toast still shows
-    winsound = None
-
 
 class Alert(QLabel):
     def __init__(self):
@@ -28,6 +23,4 @@ class Alert(QLabel):
         geo = QGuiApplication.primaryScreen().availableGeometry()
         self.move(geo.center().x() - self.width() // 2, geo.top() + 24)
         self.show()
-        if winsound:
-            winsound.MessageBeep(winsound.MB_ICONEXCLAMATION if warn else winsound.MB_OK)
         self._timer.start(ms)
