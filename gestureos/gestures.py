@@ -45,14 +45,19 @@ class Paused:
     on: bool
 
 
+COMMAND_POSES = ("pinch_index", "pinch_middle", "two_fingers")  # act on the world, so they confirm slower
+READY_POSES = ("point", "volume", "two_fingers")  # index finger up: the user means to aim, so a pinch may start
+
+
 class Debouncer:
-    def __init__(self, n):
-        self.n, self.stable, self._cand, self._k = n, None, None, 0
+    def __init__(self, n, n_command=None):
+        self.n, self.n_command = n, n_command or n
+        self.stable, self._cand, self._k = None, None, 0
 
     def update(self, pose):
         self._k = self._k + 1 if pose == self._cand else 1
         self._cand = pose
-        if self._k >= self.n:
+        if self._k >= (self.n_command if pose in COMMAND_POSES else self.n):
             self.stable = pose
         return self.stable
 
@@ -60,6 +65,9 @@ class Debouncer:
 _BETA = 0.5  # coords are 0..1, so beta must be far larger than the usual pixel-space 0.007-0.02
 _SCROLL_DEAD = 0.03  # frame height around the start point that does not scroll
 _SCROLL_RATE = 150  # clicks per second for each frame height past the dead zone
+_MOVE_DEAD = 0.002  # per-frame hand delta (mouse_area units) treated as tremor
+_SPEED_REF = 0.5  # area units/s that map 1:1; slower is finer (down to 0.6x), faster is coarser (up to 3x)
+_SWALLOW = 1.0  # s after a right click in which a pinch start is ignored
 
 
 class OneEuro:
@@ -97,9 +105,14 @@ class MouseFSM:
 
     def _clear(self):
         self.pinching = self.drag = self.mid_fired = False
+        self.prev_t = 0.0
         self.pinch_t = self.mid_t = self.two_t = self.scroll_y = None
         self.scroll_t, self.scroll_acc = None, 0.0
-        self.cool_until = 0.0
+        self.cool_until = self.swallow_until = 0.0
+        self.ready_t = -1e9
+        self.cur = self.prev = None  # cursor (0..1) and last filtered hand position; None = re-anchor
+        self.fx.reset()
+        self.fy.reset()
 
     def update(self, pose, lm, t):
         acts, s = [], self.s
@@ -118,11 +131,15 @@ class MouseFSM:
             self.paused = False
             self.fx.reset()  # restart smoothing so the cursor does not glide
             self.fy.reset()
+            self.cur = self.prev = None
             acts.append(Paused(False))
         elif pose == "open_palm":
             self.paused = True
             return acts + [Paused(True)]
-        if not self.pinching and pose == "pinch_index" and t >= self.cool_until and tip_distance(lm, 4, 8) <= s.pinch_release:
+        if pose in READY_POSES:
+            self.ready_t = t
+        if not self.pinching and pose == "pinch_index" and t >= self.cool_until and t >= self.swallow_until \
+                and t - self.ready_t <= s.arm_window and tip_distance(lm, 4, 8) <= s.pinch_release:
             self.pinching, self.pinch_t = True, t
         if self.pinching and not self.drag and t - self.pinch_t >= s.drag_after:
             self.drag = True
@@ -132,17 +149,33 @@ class MouseFSM:
             if not self.mid_fired and t - self.mid_t >= s.command_hold and t >= self.cool_until:
                 self.mid_fired = True
                 self.cool_until = t + s.command_cooldown
+                self.swallow_until = t + _SWALLOW
                 acts.append(RightClick())
         else:
             self.mid_t, self.mid_fired = None, False
         # Heisenberg effect: the pinch itself moves the hand, so freeze the cursor until it is a drag
         frozen = (self.pinching and not self.drag) or pose in ("pinch_middle", "two_fingers")
-        if not frozen:
+        if frozen:
+            self.prev = None  # keep the cursor where it is (a drag must not jump), restart the deltas
+        else:
             x0, y0, x1, y1 = s.mouse_area
             rx = min(max((lm[5, 0] - x0) / (x1 - x0), 0), 1)
             ry = min(max((lm[5, 1] - y0) / (y1 - y0), 0), 1)
             mc = 0.5 + (1 - s.smoothing) * 2.5
-            acts.append(Move(self.fx(rx, t, mc, _BETA), self.fy(ry, t, mc, _BETA)))
+            h = (self.fx(rx, t, mc, _BETA), self.fy(ry, t, mc, _BETA))
+            if self.cur is None:
+                self.cur = h  # first frame: absolute position
+            elif self.prev is not None and t > self.prev_t:
+                dx, dy = h[0] - self.prev[0], h[1] - self.prev[1]
+                d = math.hypot(dx, dy)
+                if d >= _MOVE_DEAD:
+                    gain = s.pointer_speed * min(max(d / (t - self.prev_t) / _SPEED_REF, 0.6), 3.0)
+                    self.cur = tuple(min(max(c + gain * v, 0.0), 1.0) for c, v in zip(self.cur, (dx, dy)))
+                else:
+                    h = self.prev  # keep the anchor so a slow steady move adds up instead of being eaten as tremor
+            if h is not self.prev:
+                self.prev, self.prev_t = h, t
+            acts.append(Move(*self.cur))
         if pose == "two_fingers" and not self.pinching:
             self.two_t = t if self.two_t is None else self.two_t
             if t - self.two_t >= s.command_hold and t >= self.cool_until:
