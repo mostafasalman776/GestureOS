@@ -63,8 +63,8 @@ class Debouncer:
 
 
 _BETA = 0.5  # coords are 0..1, so beta must be far larger than the usual pixel-space 0.007-0.02
-_SCROLL_DEAD = 0.03  # frame height around the start point that does not scroll
-_SCROLL_RATE = 150  # clicks per second for each frame height past the dead zone
+_SCROLL_DEAD = 0.015  # frame height around the start point that does not scroll
+_SCROLL_RATE = 250  # clicks per second for each frame height past the dead zone
 _MOVE_DEAD = 0.002  # per-frame hand delta (mouse_area units) treated as tremor
 _SPEED_REF = 0.5  # area units/s that map 1:1; slower is finer (down to 0.6x), faster is coarser (up to 3x)
 _SWALLOW = 1.0  # s after a right click in which a pinch start is ignored
@@ -180,7 +180,7 @@ class MouseFSM:
             self.two_t = t if self.two_t is None else self.two_t
             if t - self.two_t >= s.command_hold and t >= self.cool_until:
                 # joystick: the hand's offset from where scrolling started sets a speed that keeps going
-                y = lm[5, 1]
+                y = (lm[8, 1] + lm[12, 1]) / 2  # fingertips: tilting the two fingers is enough, the hand need not travel
                 if self.scroll_y is None:
                     self.scroll_y, self.scroll_t, self.scroll_acc = y, t, 0.0
                 off = self.scroll_y - y

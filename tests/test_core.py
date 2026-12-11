@@ -147,10 +147,10 @@ def test_scroll_keeps_going_and_cursor_holds():
     f.update("two_fingers", lm, 0.2)  # held command_hold: start point set here
     assert not [a for a in f.update("two_fingers", lm, 0.3) if isinstance(a, Move)]
     assert sc(f.update("two_fingers", lm, 0.4)) == 0  # inside the dead zone
-    lm[5, 1] = 0.4  # hand up and held still: scrolls up on every frame
+    lm[[5, 8, 12], 1] += -0.1  # hand up and held still: scrolls up on every frame
     ups = [sc(f.update("two_fingers", lm, 0.4 + k * 0.1)) for k in range(1, 4)]
     assert all(u > 0 for u in ups)
-    lm[5, 1] = 0.6
+    lm[[5, 8, 12], 1] += 0.2
     assert sc(f.update("two_fingers", lm, 0.8)) < 0
     assert sc(f.update("point", lm, 0.9)) == 0
 
