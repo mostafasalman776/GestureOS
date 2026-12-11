@@ -23,6 +23,9 @@ GROUPS = [
     ("Mouse", [
         ("smoothing", "Smoothing", "float", (0.0, 0.95, 0.05)),
         ("pinch_distance", "Pinch distance", "float", (0.05, 1.0, 0.01)),
+        ("pinch_release", "Pinch release distance", "float", (0.1, 1.5, 0.01)),
+        ("command_hold", "Command hold (s)", "float", (0.0, 1.0, 0.05)),
+        ("command_cooldown", "Command cooldown (s)", "float", (0.0, 1.5, 0.05)),
         ("drag_after", "Drag after (s)", "float", (0.1, 2.0, 0.05)),
         ("double_click_window", "Double click window (s)", "float", (0.1, 1.5, 0.05)),
         ("mouse_area", "Mouse area (x0 y0 x1 y1)", "area", None),

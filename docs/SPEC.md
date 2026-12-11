@@ -39,8 +39,11 @@ class Settings:
     detection_confidence: float = 0.7
     stable_frames: int = 3
     pose_confidence: float = 0.8
-    smoothing: float = 0.35            # EMA alpha for cursor; higher = steadier and slower
+    smoothing: float = 0.35            # cursor steadiness (1 euro filter); higher = steadier and slower
     pinch_distance: float = 0.25       # tip distance / palm size that counts as touching (rules)
+    pinch_release: float = 0.40        # tip distance / palm size above which a held pinch ends
+    command_hold: float = 0.15         # s a pose must be held before right click / scroll
+    command_cooldown: float = 0.35     # s without new discrete commands after a click or drag end
     drag_after: float = 0.4            # s
     double_click_window: float = 0.4   # s
     mouse_area: tuple = (0.30, 0.20, 0.90, 0.80)   # x0, y0, x1, y1 in frame coords
@@ -67,11 +70,12 @@ Actions (frozen dataclasses): `Move(x, y)` (0..1 screen fraction), `LeftClick()`
 `Debouncer(n)`: `.update(pose) -> str | None` returns the pose only after it was seen n frames in a row, else the last stable pose (None at start).
 
 `MouseFSM(settings)`: `.update(pose: str | None, lm | None, t: float) -> list[Action]`. `pose` is already debounced; `lm None` = hand lost.
-- Cursor anchor is landmark 5 (index MCP), not the tip, so the cursor does not jump when fingers fold. Map anchor through `mouse_area` to 0..1 (clamped), smooth with EMA, emit `Move` on point, pinch_index (incl. drag) and two_fingers.
+- Cursor anchor is landmark 5 (index MCP), not the tip, so the cursor does not jump when fingers fold. Map anchor through `mouse_area` to 0..1 (clamped), smooth x and y with a 1 euro filter on the frame timestamps (min_cutoff = 0.5 + (1 - smoothing) * 2.5 Hz, beta 0.5 (0..1 coords, so larger than the pixel-space 0.02), d_cutoff 1.0; restarted on resume from pause).
 - Any pose except open_palm moves the cursor (user asked for free finger shape, 2026-12-11).
-- pinch_index: entering starts a timer. Held >= drag_after -> DragStart once. Leaving pinch: if dragging -> DragEnd, else LeftClick. Two LeftClicks inside double_click_window make an OS double click on their own, no separate action.
-- pinch_middle: RightClick once per entry.
-- two_fingers: Scroll from vertical anchor movement, 1 click per 0.03 of frame height, up = positive.
+- pinch_index: the pose label starts the pinch (not during cooldown). While pinching, the cursor is frozen (Heisenberg effect, Wolf et al. CHI 2020) until DragStart or release; moves resume while dragging. Held >= drag_after -> DragStart once. The pinch ends only when tip_distance(4, 8) > pinch_release (hysteresis, whatever pose label arrives) or on open_palm or hand lost: dragging -> DragEnd, else LeftClick. Two LeftClicks inside double_click_window make an OS double click on their own, no separate action.
+- pinch_middle: cursor frozen; RightClick once per entry after the pose is held command_hold.
+- two_fingers: after command_hold held, the vertical anchor at that moment is the reference; Scroll from its movement, 1 click per 0.03 of frame height, up = positive.
+- Cooldown: after LeftClick, RightClick or DragEnd, no RightClick, pinch start or scroll click for command_cooldown. Move is not affected.
 - open_palm: Paused(True) once, no moves until any other pose arrives, then Paused(False).
 - hand lost or none: no actions; an active drag ends with DragEnd.
 

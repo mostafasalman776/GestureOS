@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass
 
 from .features import tip_distance
@@ -56,61 +57,102 @@ class Debouncer:
         return self.stable
 
 
+_BETA = 0.5  # coords are 0..1, so beta must be far larger than the usual pixel-space 0.007-0.02
 _SCROLL_STEP = 0.03  # frame height per scroll click
+
+
+class OneEuro:
+    """1 euro filter (Casiez et al., CHI 2012): steady when slow, little lag when fast."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.t = self.x = self.dx = None
+
+    @staticmethod
+    def _alpha(cutoff, dt):
+        return 1 / (1 + 1 / (2 * math.pi * cutoff) / dt)
+
+    def __call__(self, x, t, min_cutoff, beta, d_cutoff=1.0):
+        if self.t is None or t <= self.t:
+            if self.t is None:
+                self.t, self.x, self.dx = t, x, 0.0
+            return self.x
+        dt = t - self.t
+        dx = (x - self.x) / dt
+        self.dx += self._alpha(d_cutoff, dt) * (dx - self.dx)
+        self.x += self._alpha(min_cutoff + beta * abs(self.dx), dt) * (x - self.x)
+        self.t = t
+        return self.x
 
 
 class MouseFSM:
     def __init__(self, settings):
         self.s = settings
-        self.prev = None
-        self.ema = None
-        self.pinch_t = None
-        self.drag = False
+        self.fx, self.fy = OneEuro(), OneEuro()
         self.paused = False
-        self.scroll_y = None
+        self._clear()
+
+    def _clear(self):
+        self.pinching = self.drag = self.mid_fired = False
+        self.pinch_t = self.mid_t = self.two_t = self.scroll_y = None
+        self.cool_until = 0.0
 
     def update(self, pose, lm, t):
-        acts = []
+        acts, s = [], self.s
         if lm is None or pose is None:
             if self.drag:
                 acts.append(DragEnd())
-            self.prev, self.pinch_t, self.drag, self.scroll_y = None, None, False, None
+            self._clear()
             return acts
-        prev, self.prev = self.prev, pose
-        if prev == "pinch_index" and pose != "pinch_index":
+        if self.pinching and (pose == "open_palm" or tip_distance(lm, 4, 8) > s.pinch_release):
             acts.append(DragEnd() if self.drag else LeftClick())
-            self.drag = False
+            self.pinching = self.drag = False
+            self.cool_until = t + s.command_cooldown
         if self.paused:
             if pose == "open_palm":
                 return acts
-            self.paused, self.ema = False, None  # restart smoothing so the cursor does not glide
+            self.paused = False
+            self.fx.reset()  # restart smoothing so the cursor does not glide
+            self.fy.reset()
             acts.append(Paused(False))
         elif pose == "open_palm":
             self.paused = True
             return acts + [Paused(True)]
-        entered = pose != prev
-        if pose == "pinch_index":
-            if entered:
-                self.pinch_t = t
-            elif not self.drag and t - self.pinch_t >= self.s.drag_after:
-                self.drag = True
-                acts.append(DragStart())
-        elif pose == "pinch_middle" and entered:
-            acts.append(RightClick())
-        # cursor follows the hand in any finger shape; only open palm stops it
-        x0, y0, x1, y1 = self.s.mouse_area
-        raw = (min(max((lm[5, 0] - x0) / (x1 - x0), 0), 1), min(max((lm[5, 1] - y0) / (y1 - y0), 0), 1))
-        a = self.s.smoothing
-        self.ema = raw if self.ema is None else tuple(a * e + (1 - a) * r for e, r in zip(self.ema, raw))
-        acts.append(Move(*self.ema))
-        if pose == "two_fingers":
-            y = lm[5, 1]
-            if entered or self.scroll_y is None:
-                self.scroll_y = y
-            clicks = int((self.scroll_y - y) / _SCROLL_STEP)
-            if clicks:
-                self.scroll_y -= clicks * _SCROLL_STEP
-                acts.append(Scroll(clicks))
+        if not self.pinching and pose == "pinch_index" and t >= self.cool_until and tip_distance(lm, 4, 8) <= s.pinch_release:
+            self.pinching, self.pinch_t = True, t
+        if self.pinching and not self.drag and t - self.pinch_t >= s.drag_after:
+            self.drag = True
+            acts.append(DragStart())
+        if pose == "pinch_middle" and not self.pinching:
+            self.mid_t = t if self.mid_t is None else self.mid_t
+            if not self.mid_fired and t - self.mid_t >= s.command_hold and t >= self.cool_until:
+                self.mid_fired = True
+                self.cool_until = t + s.command_cooldown
+                acts.append(RightClick())
+        else:
+            self.mid_t, self.mid_fired = None, False
+        # Heisenberg effect: the pinch itself moves the hand, so freeze the cursor until it is a drag
+        frozen = (self.pinching and not self.drag) or pose == "pinch_middle"
+        if not frozen:
+            x0, y0, x1, y1 = s.mouse_area
+            rx = min(max((lm[5, 0] - x0) / (x1 - x0), 0), 1)
+            ry = min(max((lm[5, 1] - y0) / (y1 - y0), 0), 1)
+            mc = 0.5 + (1 - s.smoothing) * 2.5
+            acts.append(Move(self.fx(rx, t, mc, _BETA), self.fy(ry, t, mc, _BETA)))
+        if pose == "two_fingers" and not self.pinching:
+            self.two_t = t if self.two_t is None else self.two_t
+            if t - self.two_t >= s.command_hold and t >= self.cool_until:
+                y = lm[5, 1]
+                if self.scroll_y is None:
+                    self.scroll_y = y
+                clicks = int((self.scroll_y - y) / _SCROLL_STEP)
+                if clicks:
+                    self.scroll_y -= clicks * _SCROLL_STEP
+                    acts.append(Scroll(clicks))
+        else:
+            self.two_t = self.scroll_y = None
         return acts
 
 
