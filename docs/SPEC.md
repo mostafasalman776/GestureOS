@@ -1,0 +1,96 @@
+# GestureOS build spec
+
+Desktop app (Python 3.12, Windows) that controls the mouse with the right hand and system volume with the left hand through the webcam. Course: Computer Vision. Deadline 2026-12-14.
+
+Design: claude.ai canvas page "B · Graphite" (https://claude.ai/artifact/Ns5SPQCRknQMGMzjaMGdvR). Look: background #141415, sidebar #0f0f10, card #19191b, raised #232325, hairline rgba(237,237,237,0.08), text #ededed / #a1a1a6 / #85858b, primary button #ededed with dark text, font Geist (fallback Segoe UI) and Geist Mono (fallback Consolas). Color only in the hand skeleton, one color per finger: thumb #f5b84a, index #5fc7f0, middle #a78bfa, ring #6ee7a8, pinky #f472b6, palm #5f5e5a. Error #e5484d, positive #4cc38a, highlight #f5b84a.
+
+## Layout
+
+```
+app.py                      entry: python app.py
+gestureos/
+  settings.py               Settings dataclass + load/save settings.json       (core)
+  features.py               landmark normalization and feature vector          (core)
+  poses.py                  POSES list + rules-only baseline classifier        (core)
+  gestures.py               Action types, Debouncer, MouseFSM, VolumeFSM       (core)
+  dataset.py                CSV samples append / load / counts                 (core)
+  model.py                  train + compare + save/load pose classifier        (core)
+  tracker.py                MediaPipe wrapper                                  (runtime)
+  controller.py             pyautogui + pycaw, applies Actions                 (runtime)
+  worker.py                 QThread camera loop                                (runtime)
+  ui/                       PySide6 window, pages, theme                       (runtime)
+tests/                      pytest, core only (no camera, no OS calls)
+data/landmarks.csv          collected samples
+models/pose_model.joblib    trained model in use
+```
+
+## Contracts
+
+Landmarks: `np.ndarray` shape (21, 3), float, MediaPipe normalized image coords (x, y in 0..1, z relative), from the frame AFTER horizontal flip (mirror). Hand label "Right" / "Left" means the user's real hand.
+
+### settings.py
+```python
+@dataclass
+class Settings:
+    camera_index: int = 0
+    mouse_hand: str = "Right"          # other hand = volume
+    mirror: bool = True
+    show_landmarks: bool = True
+    detection_confidence: float = 0.7
+    stable_frames: int = 3
+    pose_confidence: float = 0.8
+    smoothing: float = 0.35            # EMA alpha for cursor; higher = steadier and slower
+    pinch_distance: float = 0.25       # tip distance / palm size that counts as touching (rules)
+    drag_after: float = 0.4            # s
+    double_click_window: float = 0.4   # s
+    mouse_area: tuple = (0.55, 0.25, 0.95, 0.80)   # x0, y0, x1, y1 in frame coords
+    volume_closed: float = 0.15
+    volume_open: float = 1.10
+    mute_hold: float = 1.0             # s
+def load(path="settings.json") -> Settings
+def save(s: Settings, path="settings.json") -> None
+```
+
+### features.py
+- `palm_size(lm) -> float`: 2D distance landmark 0 to 9.
+- `tip_distance(lm, a, b) -> float`: 2D distance between landmarks a and b divided by palm_size.
+- `normalize(lm) -> np.ndarray (21,3)`: subtract wrist (0), divide by palm_size.
+- `extract(lm) -> np.ndarray` of length `FEATURE_LEN`: flattened normalize(lm) (63) + 5 finger bend angles in radians (angle at PIP for fingers, at IP for thumb) + 4 tip distances thumb tip (4) to tips 8, 12, 16, 20. Invariant to translation and scale.
+
+### poses.py
+`POSES = ["point", "pinch_index", "pinch_middle", "two_fingers", "open_palm", "fist", "volume", "none"]`
+`rules_classify(lm, settings) -> tuple[str, float]`: finger up/down from angles + pinch from tip_distance < settings.pinch_distance. "volume" = thumb and index extended, other three folded, thumb and index not touching. Confidence 1.0 for a clear match, else ("none", 0.0).
+
+### gestures.py
+Actions (frozen dataclasses): `Move(x, y)` (0..1 screen fraction), `LeftClick()`, `RightClick()`, `DragStart()`, `DragEnd()`, `Scroll(clicks: int)` (+ up), `SetVolume(level: float 0..1)`, `ToggleMute()`, `Paused(on: bool)`.
+
+`Debouncer(n)`: `.update(pose) -> str | None` returns the pose only after it was seen n frames in a row, else the last stable pose (None at start).
+
+`MouseFSM(settings)`: `.update(pose: str | None, lm | None, t: float) -> list[Action]`. `pose` is already debounced; `lm None` = hand lost.
+- Cursor anchor is landmark 5 (index MCP), not the tip, so the cursor does not jump when fingers fold. Map anchor through `mouse_area` to 0..1 (clamped), smooth with EMA, emit `Move` on point, pinch_index (incl. drag) and two_fingers.
+- point: move.
+- pinch_index: entering starts a timer. Held >= drag_after -> DragStart once. Leaving pinch: if dragging -> DragEnd, else LeftClick. Two LeftClicks inside double_click_window make an OS double click on their own, no separate action.
+- pinch_middle: RightClick once per entry.
+- two_fingers: Scroll from vertical anchor movement, 1 click per 0.03 of frame height, up = positive.
+- open_palm: Paused(True) once, no moves until point arrives, then Paused(False).
+- hand lost or none: no actions; an active drag ends with DragEnd.
+
+`VolumeFSM(settings)`: `.update(pose, lm, t) -> list[Action]`.
+- volume pose: level = (tip_distance(4,8) - volume_closed) / (volume_open - volume_closed), clamped 0..1, EMA smoothed, emit SetVolume when it changes by >= 0.01.
+- any other pose: level locked, nothing emitted.
+- fist held >= mute_hold: ToggleMute once per hold.
+
+### dataset.py
+CSV columns: `participant, hand, pose, f0 .. f{FEATURE_LEN-1}`.
+`append(path, participant, hand, pose, rows: list[np.ndarray])`, `load(path) -> (X, y, groups)`, `counts(path) -> dict pose -> (samples, participants)`.
+
+### model.py
+`compare(X, y, groups) -> dict[name, Result]` for "SVM (RBF)", "Random forest", "k-NN, k = 5": leave-one-person-out when groups has >= 2 people, else stratified 5-fold. Result: accuracy, macro_f1, predict_ms (one sample), confusion (row-normalized %, POSES order), fitted estimator (fit on all data). Small grid search for SVM C/gamma and RF n_estimators inside training folds is welcome but optional.
+Also "Rules only" baseline on the same data: the first 63 features are normalize(lm), and rules only use angles and distance ratios, so `rules_classify(X[i, :63].reshape(21, 3), settings)` works on stored rows. No fitted estimator for it.
+`save(estimator, path)`, `load(path) -> PoseModel | None`. `PoseModel.predict(lm) -> (pose, prob)` uses `extract`. If prob < settings.pose_confidence the caller treats pose as "none".
+
+### Runtime
+- tracker.py: `HandTracker(settings).process(bgr) -> list[Hand(label, lm, score)]`. Use `mediapipe.solutions.hands` if present, else Tasks `HandLandmarker` with `models/hand_landmarker.task` (download from the official https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task if missing). Verify the handedness label matches the real hand on a mirrored frame and swap if not.
+- controller.py: `OSController.apply(action)`. Screen size from pyautogui. `pyautogui.PAUSE = 0`. Volume and mute through pycaw `IAudioEndpointVolume` (`SetMasterVolumeLevelScalar`, `GetMute/SetMute`).
+- worker.py: QThread. Capture, flip if mirror, track, route hands (mouse_hand -> MouseFSM, other -> VolumeFSM), classify (PoseModel if models/pose_model.joblib exists else rules), debounce, apply actions only when control is on and not collecting. Signals: frame (QImage with skeleton drawn in finger colors), status dict (fps, latency ms, per-hand pose + conf, last action, volume level, paused), samples recorded. Collect mode: append extract(lm) of the chosen hand with the chosen pose until N samples.
+- ui: sidebar (Live, Collect data, Train and evaluate, Settings, shortcut keycaps), pages as in the design, empty/error states (no camera, no hand, paused, no data). Shortcuts: Space pause, L landmarks, H swap hands.
