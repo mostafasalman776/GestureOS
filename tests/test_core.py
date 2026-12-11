@@ -464,3 +464,17 @@ def test_index_up_moves_the_cursor_faster_than_a_closed_hand():
         return [a for a in acts if isinstance(a, Move)][-1].x
     fist = make_hand("fist") * 0.1
     assert travel("point", fist) - 0.5 > 1.5 * (travel("fist", fist) - 0.5)
+
+
+def test_cursor_goes_back_when_the_thumb_drags_it_into_a_pinch():
+    f = MouseFSM(S)
+    for k in range(15):  # resting on a target
+        f.update("point", pt(0.6, 0.45), k / 30)
+    rest = f.cur
+    for k in range(6):  # thumb closing in pulls the knuckle along
+        f.update("point", pt(0.6 + 0.01 * k, 0.45), 0.5 + k / 30)
+    assert f.cur != rest
+    pin = make_hand("pinch_index")
+    pin = pin - pin[5] + pt(0.66, 0.45)[5]
+    acts = f.update("pinch_index", pin, 0.5 + 6 / 30)
+    assert f.cur == rest and Move(*rest) in acts

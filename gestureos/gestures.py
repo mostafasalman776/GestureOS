@@ -81,6 +81,7 @@ _SCROLL_RATE = 250  # clicks per second for each frame height past the dead zone
 _MOVE_DEAD = 0.002  # per-frame hand delta (mouse_area units) treated as tremor
 _SPEED_REF = 0.5  # area units/s that map 1:1; slower is finer (down to 0.6x), faster is coarser (up to 3x)
 _POINT_BOOST = 2.0  # pointer gain multiplier while the index is up
+_UNDO = 0.3  # s of cursor motion undone when a command pose freezes it: the thumb moving in drags the hand
 _SWALLOW = 1.0  # s after a right click in which a pinch start is ignored
 
 
@@ -138,6 +139,7 @@ class MouseFSM:
         self.click_t, self.click_at = None, None
         self.ready_t = -1e9
         self.prev = None  # last filtered hand position; None = re-anchor without moving the cursor
+        self.trail = []  # (t, cursor) of recent moves, for the undo on freeze
         self.fx.reset()
         self.fy.reset()
 
@@ -197,6 +199,12 @@ class MouseFSM:
         # Heisenberg effect: the pinch itself moves the hand, so freeze the cursor until it is a drag
         frozen = (self.pinching and not self.drag) or pose in ("pinch_middle", "two_fingers")
         if frozen:
+            if self.prev is not None:  # it was moving until this frame: put the cursor back where the thumb found it
+                back = [c for ht, c in self.trail if t - ht >= _UNDO]
+                if back and back[-1] != self.cur:
+                    self.cur = back[-1]
+                    acts.append(Move(*self.cur))
+            self.trail = []
             self.prev = None  # keep the cursor where it is (a drag must not jump), restart the deltas
         else:
             x0, y0, x1, y1 = s.mouse_area
@@ -221,6 +229,7 @@ class MouseFSM:
                     h = self.prev  # keep the anchor so a slow steady move adds up instead of being eaten as tremor
             if h is not self.prev:
                 self.prev, self.prev_t = h, t
+            self.trail = [(ht, c) for ht, c in self.trail if t - ht <= 2 * _UNDO] + [(t, self.cur)]
             acts.append(Move(*self.cur))
         if pose == "two_fingers" and not self.pinching:
             self.two_t = t if self.two_t is None else self.two_t
