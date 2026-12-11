@@ -525,7 +525,14 @@ def test_pinky_draws_a_letter_and_holds_the_cursor():
             cur = f.cur
         t += 1 / 30
     assert f.stroke is not None and not [a for a in acts if isinstance(a, Move)] and f.cur == cur
-    for _ in range(3):  # pinky folds
+    ring = lm.copy()
+    ring[13:17] = ring[17:21] - ring[17] + ring[13]  # ring finger lifts with the pinky for a moment mid-letter
+    for _ in range(4):
+        assert f.update("none", ring, t) == [] and f.stroke is not None
+        t += 1 / 30
+    for _ in range(12):  # pinky folds; 0.3 s later the letter is read
         acts = f.update("fist", make_hand("fist") * 0.1 + (0.5, 0.5, 0), t)
         t += 1 / 30
+        if acts:
+            break
     assert Letter("N") in acts and f.stroke is None
