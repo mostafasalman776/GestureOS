@@ -12,6 +12,8 @@ from .controller import OSController
 from .gestures import (DragEnd, DragStart, Debouncer, LeftClick, MouseFSM, Paused, RightClick,
                        SetVolume, ToggleMute, VolumeFSM)
 from .poses import rules_classify
+import json, os
+_LOG = open(os.environ["GESTUREOS_LOG"], "w") if os.environ.get("GESTUREOS_LOG") else None
 from .tracker import HandTracker
 
 THUMB, INDEX, MIDDLE, RING, PINKY, PALM = "#f5b84a", "#5fc7f0", "#a78bfa", "#6ee7a8", "#f472b6", "#5f5e5a"
@@ -108,8 +110,11 @@ class Worker(QThread):
     # ---- thread body
     def _open(self, idx):
         cap = cv2.VideoCapture(idx, cv2.CAP_DSHOW)
-        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+        # measured on the team laptop: 720p caps at 10 fps, 640x480 MJPG gives 30
+        cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+        cap.set(cv2.CAP_PROP_FPS, 30)
         if cap.isOpened() and cap.read()[0]:
             return cap
         cap.release()
@@ -206,6 +211,11 @@ class Worker(QThread):
                         stable = r.deb.update(pose)
                         acts = r.fsm.update(stable, hand.lm, now)
                         info[role] = dict(pose=pose, conf=float(pc), streak=min(r.streak, r.n), n=r.n)
+                        if _LOG:  # GESTUREOS_LOG=path: per-frame trace for tuning gestures on real hands
+                            _LOG.write(json.dumps(dict(t=round(now, 3), role=role, pose=pose, stable=stable, conf=round(float(pc), 2),
+                                d8=round(features.tip_distance(hand.lm, 4, 8), 3), d12=round(features.tip_distance(hand.lm, 4, 12), 3),
+                                x=round(float(hand.lm[5, 0]), 4), y=round(float(hand.lm[5, 1]), 4), fps=round(fps, 1),
+                                acts=[type(a).__name__ for a in acts])) + "\n")
                     for a in acts:
                         if isinstance(a, Paused):
                             fsm_paused = a.on
