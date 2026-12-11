@@ -175,6 +175,8 @@ class MouseFSM:
                     h = self.prev  # keep the anchor so a slow steady move adds up instead of being eaten as tremor
             if h is not self.prev:
                 self.prev, self.prev_t = h, t
+            # relative motion drifts; when the hand reaches an edge of the area the cursor goes to that screen edge
+            self.cur = tuple(r if r in (0, 1) else c for r, c in zip((rx, ry), self.cur))
             acts.append(Move(*self.cur))
         if pose == "two_fingers" and not self.pinching:
             self.two_t = t if self.two_t is None else self.two_t
