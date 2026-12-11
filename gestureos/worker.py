@@ -225,6 +225,8 @@ class Worker(QThread):
                             ctrl.apply(a)
                             name = LOGGED.get(type(a)) or ("Paused" if isinstance(a, Paused) and a.on else
                                                            "Resumed" if isinstance(a, Paused) else None)
+                            if isinstance(a, ToggleMute):
+                                name = "Muted" if ctrl.muted else "Unmuted"
                             if name:
                                 last_action = name
                                 self.action_logged.emit(name)

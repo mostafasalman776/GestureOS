@@ -60,6 +60,10 @@ class OSController:
         elif isinstance(a, ToggleMute) and self.volume:
             self.volume.SetMute(0 if self.volume.GetMute() else 1, None)
 
+    @property
+    def muted(self):
+        return bool(self.volume and self.volume.GetMute())
+
     def release(self):
         """Let go of a held drag, used when control is switched off."""
         if self.dragging and not self.dry:

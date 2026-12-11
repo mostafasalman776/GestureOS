@@ -1,3 +1,4 @@
+import time
 from dataclasses import replace
 
 from PySide6.QtCore import QRectF, Qt
@@ -8,6 +9,7 @@ from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QMainWindow, QPushButt
 from .. import paths, settings as settings_mod
 from ..worker import Worker
 from . import theme as T
+from .alert import Alert
 from .collect import CollectPage
 from .live import LivePage
 from .settings_page import SettingsPage
@@ -60,6 +62,8 @@ class MainWindow(QMainWindow):
         w.error.connect(self._on_error)
         w.recorded.connect(self.pages[1].on_recorded)
         w.action_logged.connect(self.pages[0].on_log)
+        w.action_logged.connect(self._on_action)
+        self.alert, self._hand_t, self._hand_warned = Alert(), None, False
         for key, fn in (("Space", self.toggle_control), ("L", self.toggle_landmarks), ("H", self.swap_hands)):
             QShortcut(QKeySequence(key), self, activated=fn)
         if paths.MODEL_NAME.exists() and paths.MODEL.exists():
@@ -139,6 +143,7 @@ class MainWindow(QMainWindow):
             page.on_frame(img)
 
     def _on_status(self, st):
+        self._watch_hand(st)
         self.cam = (st["cam"], st["res"])
         if st["model"] == "rules":
             self.model_name = "rules only"
@@ -148,6 +153,22 @@ class MainWindow(QMainWindow):
         page = self.stack.currentWidget()
         if hasattr(page, "on_status"):
             page.on_status(st)
+
+    def _watch_hand(self, st, lost_after=1.0):
+        # warn once when the mouse hand has been out of the camera for a second while control is on
+        now = time.monotonic()
+        if st["mouse"] is not None:
+            if self._hand_warned:
+                self.alert.show_message("Hand is back", ms=1200)
+            self._hand_t, self._hand_warned = now, False
+        elif (self._hand_t is not None and not self._hand_warned and st["control_on"] and not st["collecting"]
+              and now - self._hand_t > lost_after):
+            self._hand_warned = True
+            self.alert.show_message("Your hand left the camera", warn=True, ms=4000)
+
+    def _on_action(self, name):
+        if name in ("Muted", "Unmuted"):
+            self.alert.show_message(name, warn=name == "Muted")
 
     def _on_error(self, msg):
         for p in self.pages[:2]:
