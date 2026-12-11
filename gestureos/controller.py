@@ -3,7 +3,7 @@ import ctypes
 
 import pyautogui
 
-from .gestures import (DoubleClick, DragEnd, DragStart, LeftClick, Move, Paused, RightClick, Scroll,
+from .gestures import (DoubleClick, DragEnd, DragStart, LeftClick, Move, Paused, PlayPause, RightClick, Scroll,
                        SetVolume, ToggleMute)
 
 pyautogui.FAILSAFE = False   # the cursor reaches screen corners by design; Space pauses control
@@ -62,6 +62,8 @@ class OSController:
         elif isinstance(a, DragEnd):
             pyautogui.mouseUp()
             self.dragging = False
+        elif isinstance(a, PlayPause):
+            pyautogui.press("playpause")  # Windows sends it to the last media session: browser, Spotify, ...
         elif isinstance(a, Scroll):
             pyautogui.scroll(a.clicks * 120)
         elif isinstance(a, SetVolume) and self.volume:

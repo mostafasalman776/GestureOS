@@ -193,7 +193,7 @@ class MainWindow(QMainWindow):
             self.alert.show_message("Your hand left the camera", warn=True, ms=4000)
 
     def _on_action(self, name):
-        if name in ("Muted", "Unmuted"):
+        if name in ("Muted", "Unmuted", "Play / pause"):
             self.alert.show_message(name, warn=name == "Muted")
 
     def _on_error(self, msg):

@@ -2,7 +2,7 @@ import math
 from dataclasses import dataclass
 
 from .features import bend_angles, tip_distance
-from .poses import thumb_out
+from .poses import thumb_out, thumbs_up
 
 
 @dataclass(frozen=True)
@@ -46,6 +46,10 @@ class ToggleMute: pass
 
 
 @dataclass(frozen=True)
+class PlayPause: pass
+
+
+@dataclass(frozen=True)
 class Paused:
     on: bool
 
@@ -69,6 +73,7 @@ class Debouncer:
 
 _BETA = 0.5  # coords are 0..1, so beta must be far larger than the usual pixel-space 0.007-0.02
 _STRAIGHT = 2.3  # rad, same as the rules classifier
+_LIKE_HOLD = 0.3  # s of thumbs up on the volume hand for media play / pause
 _VOL_STEP = 0.05  # volume moves in 5 % steps
 _VOL_ROLLBACK = 0.3  # s of level to undo when the volume pose ends
 _SCROLL_DEAD = 0.015  # frame height around the start point that does not scroll
@@ -253,9 +258,19 @@ class VolumeFSM:
         self.fired = False
         self.hist = []  # (t, level sent)
         self.was_volume = False
+        self.like_t, self.liked = None, False
 
     def update(self, pose, lm, t):
         acts = []
+        if pose is not None and lm is not None and thumbs_up(lm):
+            pose = "thumbs_up"  # the model reads it as a fist, which would mute
+        if pose == "thumbs_up":
+            self.like_t = t if self.like_t is None else self.like_t
+            if not self.liked and t - self.like_t >= _LIKE_HOLD:
+                self.liked = True
+                acts.append(PlayPause())
+        else:
+            self.like_t, self.liked = None, False
         if pose == "fist":
             if self.fist_t is None:
                 self.fist_t = t

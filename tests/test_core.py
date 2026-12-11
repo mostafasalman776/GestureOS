@@ -440,3 +440,14 @@ def test_two_clicks_far_apart_are_not_a_double_click():
     f.update("pinch_index", pin, 0.6)
     acts = f.update("point", pt(0.77, 0.45), 0.65)
     assert LeftClick() in acts and DoubleClick() not in acts
+
+
+def test_thumbs_up_plays_or_pauses_media_instead_of_muting():
+    from gestureos.gestures import PlayPause
+    from gestureos.poses import thumbs_up
+    like = make_hand("fist")
+    like[1:5] = [(-0.2, -0.3, 0), (-0.3, -0.8, 0), (-0.35, -1.3, 0), (-0.4, -1.8, 0)]  # thumb straight up
+    assert thumbs_up(like) and not thumbs_up(make_hand("fist")) and not thumbs_up(make_hand("volume"))
+    f = VolumeFSM(S)
+    acts = [a for k in range(40) for a in f.update("fist", like, k / 30)]  # the model calls it a fist
+    assert acts == [PlayPause()]  # once per hold, and no mute

@@ -69,7 +69,7 @@ def save(s: Settings, path="settings.json") -> None
 `rules_classify(lm, settings) -> tuple[str, float]`: finger up/down from angles + pinch from tip_distance < settings.pinch_distance. "volume" = thumb and index extended, other three folded, thumb and index not touching. Confidence 1.0 for a clear match, else ("none", 0.0).
 
 ### gestures.py
-Actions (frozen dataclasses): `Move(x, y)` (0..1 screen fraction), `LeftClick()`, `DoubleClick()`, `RightClick()`, `DragStart()`, `DragEnd()`, `Scroll(clicks: int)` (+ up), `SetVolume(level: float 0..1)`, `ToggleMute()`, `Paused(on: bool)`.
+Actions (frozen dataclasses): `Move(x, y)` (0..1 screen fraction), `LeftClick()`, `DoubleClick()`, `RightClick()`, `DragStart()`, `DragEnd()`, `Scroll(clicks: int)` (+ up), `SetVolume(level: float 0..1)`, `ToggleMute()`, `PlayPause()`, `Paused(on: bool)`.
 
 `Debouncer(n, n_command=None)`: `.update(pose) -> str | None` returns the pose only after it was seen n frames in a row (n_command for pinch_index, pinch_middle, two_fingers; default n), else the last stable pose (None at start).
 
@@ -88,6 +88,8 @@ Actions (frozen dataclasses): `Move(x, y)` (0..1 screen fraction), `LeftClick()`
 - volume pose: level = (tip_distance(4,8) - volume_closed) / (volume_open - volume_closed), clamped 0..1, EMA smoothed, sent in 5 % steps, only once the smoothed level is 0.0375 away from the last sent step (hysteresis, so a held hand keeps one level). When the pose ends, the level sent 0.3 s before the last volume frame is restored, because closing the fingers to stop lowers it first.
 - any other pose: level locked, nothing emitted.
 - fist held >= mute_hold: ToggleMute once per hold.
+- thumbs up (four fingers folded, thumb away from the palm and above every other landmark), checked by shape on any label since the classifier has no such class, held 0.3 s: PlayPause once per hold. It never counts as a fist, so it does not mute.
+- controller sends PlayPause as the media play/pause key, which Windows routes to the last media session.
 
 ### dataset.py
 CSV columns: `participant, hand, pose, f0 .. f{FEATURE_LEN-1}`.
