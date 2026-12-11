@@ -90,6 +90,7 @@ _POINT_BOOST = 2.0  # pointer gain multiplier while the index is up
 _UNDO = 0.3  # s of cursor motion undone when a command pose freezes it: the thumb moving in drags the hand
 _DRAW_FRAMES = 3  # frames the pinky must be up to start a letter, and down to end it
 _DRAW_MIN = 0.08  # frame widths of pinky travel below which a stroke is a twitch, not a letter
+_PAUSE_HOLD = 0.5  # s of open palm before control pauses
 _SWALLOW = 1.0  # s after a right click in which a pinch start is ignored
 
 
@@ -148,6 +149,7 @@ class MouseFSM:
         self.ready_t = -1e9
         self.prev = None  # last filtered hand position; None = re-anchor without moving the cursor
         self.trail = []  # (t, cursor) of recent moves, for the undo on freeze
+        self.palm_t = None
         self.stroke, self.pk, self.npk = None, 0, 0  # pinky letter being drawn (frame coords), up / down frame counts
         self.fx.reset()
         self.fy.reset()
@@ -210,8 +212,14 @@ class MouseFSM:
             self.prev = None
             acts.append(Paused(False))
         elif pose == "open_palm":
-            self.paused = True
-            return acts + [Paused(True)]
+            # a hand passes through an open palm on its way between other poses (2 frames were enough to pause
+            # it 64 times in 84 s), so the palm has to be held
+            self.palm_t = t if self.palm_t is None else self.palm_t
+            if t - self.palm_t >= _PAUSE_HOLD:
+                self.paused, self.palm_t = True, None
+                return acts + [Paused(True)]
+        if pose != "open_palm":
+            self.palm_t = None
         # armed by the label, or by the shape itself: index straight and apart from the thumb. The model
         # often keeps saying pinch_index between pinches, and then the label alone never armed a click.
         if pose in READY_POSES or (bend_angles(lm)[1] > _STRAIGHT and tip_distance(lm, 4, 8) > s.pinch_release):
