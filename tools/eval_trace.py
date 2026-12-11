@@ -51,7 +51,11 @@ def main(path):
         est.fit(X[wizard], y[wizard])
         clfs[f"wizard-only {name}"] = (lambda e: lambda lm: str(e.predict(extract(lm)[None])[0]))(est)
     for role, order in ORDER.items():
-        segs = segments([r for r in rows if r["role"] == role and "lm" in r])
+        if "label" in rows[0]:  # tools/record_poses.py: labelled by the script, no gaps needed
+            hand = "Right" if role == "mouse" else "Left"
+            segs = [[r for r in rows if r["hand"] == hand and r["label"] == name] for name, _ in order]
+        else:
+            segs = segments([r for r in rows if r["role"] == role and "lm" in r])
         print(f"\n== {role}: {len(segs)} segments found, {len(order)} expected ==")
         if len(segs) != len(order):
             print("segment lengths (s):", [round(g[-1]["t"] - g[0]["t"], 1) for g in segs])
@@ -62,7 +66,7 @@ def main(path):
             lms = [np.array(r["lm"]) for r in seg]
             cells = []
             for k, f in clfs.items():
-                got = [r["pose"] for r in seg] if f is None else [f(lm) for lm in lms]
+                got = [r.get("pose", "n/a") for r in seg] if f is None else [f(lm) for lm in lms]
                 top = Counter(got).most_common(1)[0][0]
                 cells.append(f"{100 * np.mean([g == want for g in got]):5.0f}% (top {top[:8]})")
             extra = ""
