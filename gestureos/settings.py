@@ -15,7 +15,7 @@ class Settings:
     pinch_distance: float = 0.25  # tip distance / palm size that counts as touching (rules)
     drag_after: float = 0.4  # s
     double_click_window: float = 0.4  # s
-    mouse_area: tuple = (0.55, 0.25, 0.95, 0.80)  # x0, y0, x1, y1 in frame coords
+    mouse_area: tuple = (0.30, 0.20, 0.90, 0.80)  # x0, y0, x1, y1 in frame coords
     volume_closed: float = 0.15
     volume_open: float = 1.10
     mute_hold: float = 1.0  # s

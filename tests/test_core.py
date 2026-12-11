@@ -52,8 +52,9 @@ def test_click_and_right_click():
     assert not [a for a in f.update("pinch_index", lm, 0.2) if not isinstance(a, Move)]
     assert LeftClick() in f.update("point", lm, 0.25)
     r = make_hand("pinch_middle")
-    assert f.update("pinch_middle", r, 1.0) == [RightClick()]
-    assert f.update("pinch_middle", r, 1.1) == []
+    nomove = lambda acts: [a for a in acts if not isinstance(a, Move)]
+    assert nomove(f.update("pinch_middle", r, 1.0)) == [RightClick()]
+    assert nomove(f.update("pinch_middle", r, 1.1)) == []
 
 
 def test_drag_and_hand_lost():
@@ -75,14 +76,12 @@ def test_pause_resume():
     assert [type(a) for a in f.update("point", pt(), 0)] == [Move]
     assert f.update("open_palm", make_hand("open_palm"), 1) == [Paused(True)]
     assert f.update("open_palm", make_hand("open_palm"), 1.1) == []
-    assert f.update("pinch_middle", make_hand("pinch_middle"), 1.2) == []
-    assert f.update("two_fingers", make_hand("two_fingers"), 1.3) == []
     acts = f.update("point", pt(), 1.4)
     assert acts[0] == Paused(False) and isinstance(acts[1], Move)
 
 
 def test_move_maps_area():
-    m = MouseFSM(S).update("point", pt(0.75, 0.525), 0)[0]
+    m = MouseFSM(S).update("point", pt(0.60, 0.50), 0)[0]
     assert (m.x, m.y) == pytest.approx((0.5, 0.5))
     m = MouseFSM(S).update("point", pt(5, -3), 0)[0]
     assert (m.x, m.y) == (1.0, 0.0)
@@ -160,3 +159,12 @@ def test_model_compare_and_roundtrip(tmp_path):
     assert pose == "fist" and 0 < prob <= 1
     assert model.load(tmp_path / "none.joblib") is None
     assert len(model.compare(X[:, :], y, np.array(["a"] * len(y)))) == 4  # single person -> 5-fold
+
+
+def test_cursor_follows_any_shape_and_resumes_from_any_pose():
+    f = MouseFSM(S)
+    assert [type(a) for a in f.update("none", make_hand("point"), 0)] == [Move]
+    assert [type(a) for a in f.update("fist", make_hand("fist"), 0.1)] == [Move]
+    f.update("open_palm", make_hand("open_palm"), 0.2)
+    assert f.update("open_palm", make_hand("open_palm"), 0.3) == []
+    assert Paused(False) in f.update("fist", make_hand("fist"), 0.4)
