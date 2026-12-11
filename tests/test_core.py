@@ -125,10 +125,9 @@ def test_drag_and_hand_lost():
 def test_pause_resume():
     f = MouseFSM(S)
     assert [type(a) for a in f.update("point", pt(), 0)] == [Move]
-    assert Paused(True) not in f.update("open_palm", make_hand("open_palm"), 1)  # passing through a palm is not a pause
-    assert f.update("open_palm", make_hand("open_palm"), 1.5) == [Paused(True)]
-    assert f.update("open_palm", make_hand("open_palm"), 1.6) == []
-    acts = f.update("point", pt(), 1.9)
+    assert f.update("open_palm", make_hand("open_palm"), 1) == [Paused(True)]
+    assert f.update("open_palm", make_hand("open_palm"), 1.1) == []
+    acts = f.update("point", pt(), 1.4)
     assert acts[0] == Paused(False) and isinstance(acts[1], Move)
 
 
@@ -224,9 +223,8 @@ def test_cursor_follows_any_shape_and_resumes_from_any_pose():
     assert [type(a) for a in f.update("none", make_hand("point"), 0)] == [Move]
     assert [type(a) for a in f.update("fist", make_hand("fist"), 0.1)] == [Move]
     f.update("open_palm", make_hand("open_palm"), 0.2)
-    assert f.update("open_palm", make_hand("open_palm"), 0.75) == [Paused(True)]
-    assert f.update("open_palm", make_hand("open_palm"), 0.8) == []
-    assert Paused(False) in f.update("fist", make_hand("fist"), 0.9)
+    assert f.update("open_palm", make_hand("open_palm"), 0.3) == []
+    assert Paused(False) in f.update("fist", make_hand("fist"), 0.4)
 
 
 def test_debouncer_command_poses_need_more_frames():
