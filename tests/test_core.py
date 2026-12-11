@@ -128,7 +128,7 @@ def test_pause_resume():
 
 
 def test_move_maps_area():
-    m = MouseFSM(S).update("point", pt(0.60, 0.50), 0)[0]
+    m = MouseFSM(S).update("point", pt(0.65, 0.45), 0)[0]
     assert (m.x, m.y) == pytest.approx((0.5, 0.5))
     m = MouseFSM(S).update("point", pt(5, -3), 0)[0]
     assert (m.x, m.y) == (1.0, 0.0)
