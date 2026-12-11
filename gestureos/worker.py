@@ -144,7 +144,7 @@ class Worker(QThread):
                     if tracker:
                         tracker.close()
                     tracker, conf = HandTracker(s), s.detection_confidence
-                tracker.swap_labels = not s.mirror
+                tracker.swap_labels = s.mirror  # Tasks HandLandmarker labels come out inverted on our mirrored frame (seen on a real camera)
                 if self._rebuild:
                     self._rebuild = False
                     roles = {"mouse": _Role(s, MouseFSM(s)), "volume": _Role(s, VolumeFSM(s))}
