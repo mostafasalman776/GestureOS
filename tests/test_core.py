@@ -315,3 +315,12 @@ def test_slow_steady_move_adds_up():
     for k in range(1, 31):  # 0.001 area per frame: under the dead zone each frame
         m = f.update("point", pt(0.65 + 0.0004 * k, 0.45), k / 30)[-1]
     assert m.x > x0
+
+
+def test_drop_hand_on_face():
+    from gestureos.tracker import Hand, drop_faces
+    hand = make_hand("point")
+    hand[:, :2] = hand[:, :2] * 0.05 + (0.5, 0.4)  # small hand placed around (0.5, 0.4)
+    h = Hand("Right", hand, 0.9)
+    assert drop_faces([h], [(0.4, 0.2, 0.6, 0.6)]) == []
+    assert drop_faces([h], [(0.0, 0.0, 0.2, 0.3)]) == [h]

@@ -43,18 +43,36 @@ class LabelFilter:
         return hands
 
 
+def find_faces(cascade, bgr):
+    """Face boxes as (x0, y0, x1, y1) in 0..1 frame coords."""
+    small = cv2.cvtColor(cv2.resize(bgr, None, fx=0.5, fy=0.5), cv2.COLOR_BGR2GRAY)
+    h, w = small.shape
+    return [(x / w, y / h, (x + fw) / w, (y + fh) / h)
+            for x, y, fw, fh in cascade.detectMultiScale(small, 1.2, 5, minSize=(40, 40))]
+
+
+def drop_faces(hands, faces):
+    """MediaPipe sometimes reads a face as a hand: drop a hand whose landmarks centre sits on a face."""
+    def on_face(h):
+        cx, cy = h.lm[:, 0].mean(), h.lm[:, 1].mean()
+        return any(x0 <= cx <= x1 and y0 <= cy <= y1 for x0, y0, x1, y1 in faces)
+    return [h for h in hands if not on_face(h)]
+
+
 class HandTracker:
     def __init__(self, settings, swap_labels: bool = False):
         # MediaPipe assumes a mirrored (selfie) image; on an unmirrored frame the labels are inverted.
         self.swap_labels = swap_labels
         self._labels = LabelFilter()
+        self._faces, self._face_boxes, self._n = cv2.CascadeClassifier(
+            cv2.data.haarcascades + "haarcascade_frontalface_default.xml"), [], 0
         conf = settings.detection_confidence
         import mediapipe as mp
         self._mp = mp
         self._sol = getattr(mp, "solutions", None)
         if self._sol is not None and hasattr(self._sol, "hands"):
             self._hands = self._sol.hands.Hands(
-                max_num_hands=2, min_detection_confidence=conf, min_tracking_confidence=0.5)
+                max_num_hands=2, min_detection_confidence=conf, min_tracking_confidence=0.7)
             self._task = None
         else:
             from mediapipe.tasks import python as mpt
@@ -65,7 +83,7 @@ class HandTracker:
             opts = vision.HandLandmarkerOptions(
                 base_options=mpt.BaseOptions(model_asset_path=str(HAND_TASK)),
                 running_mode=vision.RunningMode.VIDEO, num_hands=2,
-                min_hand_detection_confidence=conf, min_tracking_confidence=0.5)
+                min_hand_detection_confidence=conf, min_hand_presence_confidence=0.7, min_tracking_confidence=0.7)
             self._task = vision.HandLandmarker.create_from_options(opts)
             self._hands = None
 
@@ -89,6 +107,11 @@ class HandTracker:
             for lms, cats in zip(res.hand_landmarks, res.handedness):
                 lm = np.array([[p.x, p.y, p.z] for p in lms], dtype=float)
                 out.append(Hand(self._flip(cats[0].category_name), lm, float(cats[0].score)))
+        if out:
+            self._n += 1
+            if self._n % 3 == 1:  # faces barely move, every third frame is enough
+                self._face_boxes = find_faces(self._faces, bgr)
+            out = drop_faces(out, self._face_boxes)
         return self._labels(out, self.swap_labels, time.monotonic())
 
     def close(self):
