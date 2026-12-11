@@ -333,3 +333,28 @@ def test_hand_at_area_edge_puts_cursor_at_screen_edge():
     for k in range(1, 40):  # slow drift to past the right edge: relative gain alone would fall short
         m = f.update("point", pt(0.65 + k * 0.006, 0.45), k / 30)[-1]
     assert m.x == 1.0
+
+
+def test_no_scroll_while_fingers_fold():
+    f = MouseFSM(S)
+    lm = make_hand("two_fingers")
+    sc = lambda acts: sum(a.clicks for a in acts if isinstance(a, Scroll))
+    for k in range(4):
+        f.update("two_fingers", lm, k * 0.1)
+    fist = make_hand("fist")
+    fist[[8, 12], 1] = lm[[8, 12], 1] + 0.2  # tips far below the start point, as when closing the hand
+    assert sc(f.update("two_fingers", fist, 0.5)) == 0
+    assert sc(f.update("two_fingers", fist, 0.6)) == 0
+
+
+def test_two_pinch_clicks_make_a_double_click():
+    f = MouseFSM(S)
+    p, open_ = make_hand("pinch_index"), make_hand("point")
+    t = 0.0
+    out = []
+    for _ in range(2):
+        f.update("point", open_, t); t += 0.1
+        f.update("pinch_index", p, t); t += 0.1
+        out += f.update("point", open_, t); t += 0.3
+    kinds = [type(a) for a in out if not isinstance(a, Move)]
+    assert kinds == [LeftClick, DoubleClick]
