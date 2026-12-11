@@ -204,7 +204,7 @@ def test_model_compare_and_roundtrip(tmp_path):
                 g.append(person)
     X, y, g = np.array(X), np.array(y), np.array(g)
     res = model.compare(X, y, g)
-    assert list(res) == ["SVM (RBF)", "Random forest", "k-NN, k = 5", "Rules only"]
+    assert list(res) == ["SVM (RBF)", "Random forest", "k-NN, k = 5", "Small neural net", "Rules only"]
     for r in res.values():
         assert r.confusion.shape == (8, 8) and 0.7 <= r.accuracy <= 1
         assert r.predict_ms >= 0 and np.allclose(r.confusion.sum(axis=1), 100)
@@ -215,7 +215,7 @@ def test_model_compare_and_roundtrip(tmp_path):
     pose, prob = pm.predict(noisy("fist", rng))
     assert pose == "fist" and 0 < prob <= 1
     assert model.load(tmp_path / "none.joblib") is None
-    assert len(model.compare(X[:, :], y, np.array(["a"] * len(y)))) == 4  # single person -> 5-fold
+    assert len(model.compare(X[:, :], y, np.array(["a"] * len(y)))) == 5  # single person -> 5-fold
 
 
 def test_cursor_follows_any_shape_and_resumes_from_any_pose():
@@ -417,3 +417,26 @@ def test_cursor_carries_on_when_the_hand_comes_back():
     f.where = lambda: (0.2, 0.7)  # the touchpad moved the real cursor meanwhile
     f.update(None, None, t + 0.1)
     assert moves(f.update("point", at(0.6, 0.5), t + 0.5)) == [(0.2, 0.7)]
+
+
+def test_pinch_arms_from_open_fingers_even_when_labelled_pinch():
+    # trace 2026-12-11: the model read the open hand between pinches as pinch_index, so no click ever armed
+    f = MouseFSM(S)
+    open_ = make_hand("point")
+    assert tip_distance(open_, 4, 8) > S.pinch_release
+    f.update("pinch_index", open_, 0.0)
+    f.update("pinch_index", make_hand("pinch_index"), 0.1)
+    assert LeftClick() in f.update("pinch_index", open_, 0.2)
+
+
+def test_two_clicks_far_apart_are_not_a_double_click():
+    f = MouseFSM(S)
+    pin = make_hand("pinch_index")
+    f.update("point", pt(0.5, 0.45), 0.0)
+    f.update("pinch_index", pin, 0.05)
+    assert LeftClick() in f.update("point", pt(0.5, 0.45), 0.1)
+    for k in range(10):  # move far away
+        f.update("point", pt(0.5 + 0.03 * k, 0.45), 0.2 + k / 30)
+    f.update("pinch_index", pin, 0.6)
+    acts = f.update("point", pt(0.77, 0.45), 0.65)
+    assert LeftClick() in acts and DoubleClick() not in acts

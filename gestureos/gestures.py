@@ -147,7 +147,8 @@ class MouseFSM:
         if self.pinching and (pose == "open_palm" or tip_distance(lm, 4, 8) > s.pinch_release):
             if self.drag:
                 acts.append(DragEnd())
-            elif self.click_t is not None and t - self.click_t <= s.double_click_window:
+            elif self.click_t is not None and t - self.click_t <= s.double_click_window and \
+                    (self.click_at is None or math.dist(self.cur, self.click_at) < 0.03):  # two clicks far apart stay two clicks
                 # a hand cannot pinch twice inside the OS double-click time, so send the pair ourselves,
                 # back on the spot of the first click
                 acts += [Move(*self.click_at), DoubleClick()] if self.click_at else [DoubleClick()]
@@ -168,7 +169,9 @@ class MouseFSM:
         elif pose == "open_palm":
             self.paused = True
             return acts + [Paused(True)]
-        if pose in READY_POSES:
+        # armed by the label, or by the shape itself: index straight and apart from the thumb. The model
+        # often keeps saying pinch_index between pinches, and then the label alone never armed a click.
+        if pose in READY_POSES or (bend_angles(lm)[1] > _STRAIGHT and tip_distance(lm, 4, 8) > s.pinch_release):
             self.ready_t = t
         if not self.pinching and pose == "pinch_index" and t >= self.cool_until and t >= self.swallow_until \
                 and t - self.ready_t <= s.arm_window and tip_distance(lm, 4, 8) <= s.pinch_release:

@@ -9,6 +9,7 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
 from sklearn.model_selection import LeaveOneGroupOut, StratifiedKFold, cross_val_predict
 from sklearn.neighbors import KNeighborsClassifier
+from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
@@ -32,6 +33,8 @@ def _models():
         "SVM (RBF)": make_pipeline(StandardScaler(), SVC(C=10, probability=True, random_state=0)),
         "Random forest": RandomForestClassifier(n_estimators=100, random_state=0),
         "k-NN, k = 5": make_pipeline(StandardScaler(), KNeighborsClassifier(5)),
+        # ~1 ms per prediction against ~14 ms for the forest on the team laptop, which matters at 2 hands x 30 fps
+        "Small neural net": make_pipeline(StandardScaler(), MLPClassifier((64,), max_iter=500, random_state=0)),
     }
 
 
