@@ -18,6 +18,7 @@ GROUPS = [
     ]),
     ("Safety", [
         ("stable_frames", "Stable frames", "int", (1, 15)),
+        ("command_frames", "Command frames", "int", (1, 15)),
         ("pose_confidence", "Pose confidence", "float", (0.1, 0.99, 0.05)),
     ]),
     ("Mouse", [
@@ -26,6 +27,8 @@ GROUPS = [
         ("pinch_release", "Pinch release distance", "float", (0.1, 1.5, 0.01)),
         ("command_hold", "Command hold (s)", "float", (0.0, 1.0, 0.05)),
         ("command_cooldown", "Command cooldown (s)", "float", (0.0, 1.5, 0.05)),
+        ("arm_window", "Arm window (s)", "float", (0.1, 2.0, 0.05)),
+        ("pointer_speed", "Pointer speed", "float", (0.2, 3.0, 0.1)),
         ("drag_after", "Drag after (s)", "float", (0.1, 2.0, 0.05)),
         ("double_click_window", "Double click window (s)", "float", (0.1, 1.5, 0.05)),
         ("mouse_area", "Mouse area (x0 y0 x1 y1)", "area", None),

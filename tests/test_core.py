@@ -52,6 +52,7 @@ def nomove(acts):
 def test_click_and_right_click():
     f = MouseFSM(S)
     lm, pt_ = make_hand("pinch_index"), make_hand("point")
+    f.update("point", pt_, -0.1)  # armed: a pinch needs an index-up pose just before
     assert not nomove(f.update("pinch_index", lm, 0.0))
     assert not nomove(f.update("pinch_index", lm, 0.2))
     assert LeftClick() in f.update("point", pt_, 0.25)
@@ -74,6 +75,7 @@ def test_no_move_while_pinch_held_before_drag():
 def test_pinch_hysteresis():
     f = MouseFSM(S)
     lm = make_hand("pinch_index")
+    f.update("point", make_hand("point"), -0.1)
     f.update("pinch_index", lm, 0.0)
     assert nomove(f.update("none", lm, 0.1)) == []  # label lost, fingers still touching
     far = lm.copy()
@@ -84,6 +86,7 @@ def test_pinch_hysteresis():
 def test_cooldown_after_left_click():
     f = MouseFSM(S)
     lm, r = make_hand("pinch_index"), make_hand("pinch_middle")
+    f.update("point", make_hand("point"), -0.1)
     f.update("pinch_index", lm, 0.0)
     assert LeftClick() in f.update("point", make_hand("point"), 0.1)
     assert nomove(f.update("pinch_middle", r, 0.2)) == []
@@ -107,6 +110,7 @@ def test_one_euro():
 def test_drag_and_hand_lost():
     f = MouseFSM(S)
     lm, pt_ = make_hand("pinch_index"), make_hand("point")
+    f.update("point", pt_, -0.1)
     f.update("pinch_index", lm, 0.0)
     assert DragStart() in f.update("pinch_index", lm, 0.5)
     assert DragStart() not in f.update("pinch_index", lm, 0.6)
@@ -221,3 +225,93 @@ def test_cursor_follows_any_shape_and_resumes_from_any_pose():
     f.update("open_palm", make_hand("open_palm"), 0.2)
     assert f.update("open_palm", make_hand("open_palm"), 0.3) == []
     assert Paused(False) in f.update("fist", make_hand("fist"), 0.4)
+
+
+def test_debouncer_command_poses_need_more_frames():
+    d = Debouncer(2, 4)
+    assert [d.update("point") for _ in range(2)] == [None, "point"]
+    assert [d.update("pinch_index") for _ in range(4)] == ["point", "point", "point", "pinch_index"]
+    assert [d.update("fist") for _ in range(2)] == ["pinch_index", "fist"]
+
+
+def click_fsm(armed):
+    f = MouseFSM(S)
+    if armed:
+        f.update("point", make_hand("point"), 0.0)
+    f.update("pinch_index", make_hand("pinch_index"), 0.1)
+    return f, f.update("point" if armed else "fist", make_hand("point"), 0.2)
+
+
+def test_pinch_needs_ready_pose():
+    assert LeftClick() not in click_fsm(False)[1]  # fist drifting into pinch
+    assert LeftClick() in click_fsm(True)[1]
+    f = MouseFSM(S)
+    f.update("point", pt(), 0.0)
+    f.update("fist", make_hand("fist"), 0.1)
+    f.update("fist", make_hand("fist"), 0.9)  # armed too long ago
+    f.update("pinch_index", make_hand("pinch_index"), 1.0)
+    assert LeftClick() not in f.update("point", pt(), 1.1)
+
+
+def test_pinch_after_right_click_is_swallowed():
+    f = MouseFSM(S)
+    r, lm = make_hand("pinch_middle"), make_hand("pinch_index")
+    f.update("pinch_middle", r, 0.0)
+    assert RightClick() in f.update("pinch_middle", r, 0.2)
+    f.update("point", pt(), 0.7)
+    f.update("pinch_index", lm, 0.8)
+    assert nomove(f.update("point", pt(), 0.9)) == []  # no click
+    f.update("pinch_index", lm, 1.0)
+    assert nomove(f.update("pinch_index", lm, 1.6)) == []  # no drag
+    f.update("point", pt(), 1.7)
+    f.update("pinch_index", lm, 1.8)
+    assert LeftClick() in f.update("point", pt(), 1.9)  # swallow window over
+
+
+def run_path(xs, dt):
+    f, out = MouseFSM(S), []
+    for i, x in enumerate(xs):
+        out.append([a for a in f.update("point", pt(x, 0.45), i * dt) if isinstance(a, Move)][0])
+    return out
+
+
+def test_dead_zone_ignores_tremor():
+    m = run_path([0.65 + 0.0003 * (-1) ** i for i in range(10)], 1 / 30)
+    assert {(a.x, a.y) for a in m} == {(m[0].x, m[0].y)}
+
+
+def test_fast_motion_travels_further_than_slow():
+    # same hand travel (0.08 of frame = 0.2 of the area), 0.1 s vs 1.0 s
+    fast = run_path([0.60 + 0.08 * i / 3 for i in range(4)], 0.033)
+    slow = run_path([0.60 + 0.08 * i / 30 for i in range(31)], 0.033)
+    assert fast[-1].x - fast[0].x > 2 * (slow[-1].x - slow[0].x) > 0
+
+
+def test_cursor_clamps_after_overshoot():
+    m = run_path([0.65 + 0.03 * i for i in range(20)] + [0.65] * 3, 0.033)
+    assert max(a.x for a in m) == 1.0 and all(0 <= a.x <= 1 for a in m)
+    m = run_path([0.65 - 0.03 * i for i in range(20)], 0.033)
+    assert min(a.x for a in m) == 0.0
+
+
+def test_label_filter():
+    from gestureos.tracker import Hand, LabelFilter
+    h = lambda label, x=0.5: Hand(label, make_hand("point") + (x, 0, 0), 1.0)
+    f = LabelFilter()
+    raw = ["Right"] * 10
+    raw[3] = raw[7] = "Left"
+    assert [f([h(l)], True, i * 0.03)[0].label for i, l in enumerate(raw)] == ["Right"] * 10
+    f([], True, 5.0)
+    assert f([h("Left")], True, 6.0)[0].label == "Left"  # gap > 0.5 s cleared the votes
+    two = f([h("Left", 0.7), h("Left", 0.2)], True, 6.1)  # both raw Left: position decides
+    assert [(x.label, x.lm[0, 0]) for x in two] == [("Left", 0.2), ("Right", 0.7)]
+    two = f([h("Left", 0.7), h("Left", 0.2)], False, 6.2)  # unmirrored: the right hand is on the left
+    assert [x.label for x in two] == ["Right", "Left"]
+
+
+def test_slow_steady_move_adds_up():
+    f = MouseFSM(S)
+    x0 = f.update("point", pt(0.65, 0.45), 0)[-1].x
+    for k in range(1, 31):  # 0.001 area per frame: under the dead zone each frame
+        m = f.update("point", pt(0.65 + 0.0004 * k, 0.45), k / 30)[-1]
+    assert m.x > x0

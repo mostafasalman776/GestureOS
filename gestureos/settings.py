@@ -10,12 +10,15 @@ class Settings:
     show_landmarks: bool = True
     detection_confidence: float = 0.7
     stable_frames: int = 2
+    command_frames: int = 4  # frames to confirm pinch and two-finger poses
     pose_confidence: float = 0.8
     smoothing: float = 0.35  # cursor steadiness (1 euro filter); higher = steadier and slower
     pinch_distance: float = 0.30  # tip distance / palm size that counts as touching (rules)
     pinch_release: float = 0.40  # tip distance / palm size above which a held pinch ends
     command_hold: float = 0.15  # s a pose must be held before right click / scroll
     command_cooldown: float = 0.35  # s without new discrete commands after a click or drag end
+    arm_window: float = 0.5  # s a pinch may start after an index-up pose
+    pointer_speed: float = 1.0  # cursor gain, 1 = default
     drag_after: float = 0.4  # s
     double_click_window: float = 0.4  # s
     mouse_area: tuple = (0.45, 0.25, 0.85, 0.65)  # x0, y0, x1, y1 in frame coords

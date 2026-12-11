@@ -9,7 +9,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen
 
 from . import dataset, features, model as pose_model, paths
 from .controller import OSController
-from .gestures import (DragEnd, DragStart, Debouncer, LeftClick, MouseFSM, Paused, RightClick,
+from .gestures import (COMMAND_POSES, DragEnd, DragStart, Debouncer, LeftClick, MouseFSM, Paused, RightClick,
                        SetVolume, ToggleMute, VolumeFSM)
 from .poses import rules_classify
 import json, os
@@ -57,10 +57,10 @@ def to_qimage(bgr, hands, draw: bool) -> QImage:
 class _Role:
     """Per-hand state: debouncer and how many frames the raw pose has held."""
     def __init__(self, s, fsm):
-        self.fsm, self.deb, self.last, self.streak, self.n = fsm, Debouncer(s.stable_frames), None, 0, s.stable_frames
+        self.fsm, self.deb, self.last, self.streak, self.n = fsm, Debouncer(s.stable_frames, s.command_frames), None, 0, s.stable_frames
 
     def reset(self, s):
-        self.deb, self.last, self.streak = Debouncer(s.stable_frames), None, 0
+        self.deb, self.last, self.streak = Debouncer(s.stable_frames, s.command_frames), None, 0
 
 
 class Worker(QThread):
@@ -210,7 +210,7 @@ class Worker(QThread):
                         r.last = pose
                         stable = r.deb.update(pose)
                         acts = r.fsm.update(stable, hand.lm, now)
-                        info[role] = dict(pose=pose, conf=float(pc), streak=min(r.streak, r.n), n=r.n)
+                        info[role] = dict(pose=pose, conf=float(pc), streak=min(r.streak, r.deb.n_command if pose in COMMAND_POSES else r.n), n=r.deb.n_command if pose in COMMAND_POSES else r.n)
                         if _LOG:  # GESTUREOS_LOG=path: per-frame trace for tuning gestures on real hands
                             _LOG.write(json.dumps(dict(t=round(now, 3), role=role, pose=pose, stable=stable, conf=round(float(pc), 2),
                                 d8=round(features.tip_distance(hand.lm, 4, 8), 3), d12=round(features.tip_distance(hand.lm, 4, 12), 3),

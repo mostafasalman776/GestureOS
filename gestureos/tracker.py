@@ -1,7 +1,8 @@
 """MediaPipe hand tracking. Uses mediapipe.solutions.hands, or Tasks HandLandmarker when solutions is gone."""
 import time
+from collections import Counter, deque
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import cv2
 import numpy as np
@@ -18,10 +19,35 @@ class Hand:
     score: float
 
 
+class LabelFilter:
+    """Stable Left/Right. Two hands: by image side. One hand: majority of the last 10 raw labels."""
+
+    def __init__(self):
+        self.votes, self.seen = deque(maxlen=10), -1e9
+
+    def __call__(self, hands, right_on_right, now):
+        if now - self.seen > 0.5:
+            self.votes.clear()
+        if hands:
+            self.seen = now
+        if len(hands) == 2:
+            # mirrored frame: the user's right hand is on the right; unmirrored it is on the left
+            a, b = sorted(hands, key=lambda h: h.lm[0, 0])
+            ra, rb = ("Left", "Right") if right_on_right else ("Right", "Left")
+            return [replace(a, label=ra), replace(b, label=rb)]
+        if len(hands) == 1:
+            self.votes.append(hands[0].label)
+            n = Counter(self.votes)
+            label = max(n, key=lambda k: (n[k], k == hands[0].label))  # tie: newest
+            return [replace(hands[0], label=label)]
+        return hands
+
+
 class HandTracker:
     def __init__(self, settings, swap_labels: bool = False):
         # MediaPipe assumes a mirrored (selfie) image; on an unmirrored frame the labels are inverted.
         self.swap_labels = swap_labels
+        self._labels = LabelFilter()
         conf = settings.detection_confidence
         import mediapipe as mp
         self._mp = mp
@@ -63,7 +89,7 @@ class HandTracker:
             for lms, cats in zip(res.hand_landmarks, res.handedness):
                 lm = np.array([[p.x, p.y, p.z] for p in lms], dtype=float)
                 out.append(Hand(self._flip(cats[0].category_name), lm, float(cats[0].score)))
-        return out
+        return self._labels(out, self.swap_labels, time.monotonic())
 
     def close(self):
         for o in (self._hands, self._task):
