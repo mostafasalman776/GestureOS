@@ -36,6 +36,13 @@ class OSController:
         except Exception:
             self.volume = None   # volume control stays off, mouse still works
 
+    def cursor(self):
+        # real cursor as 0..1, the inverse of Move; None in dry runs so the FSM keeps its own
+        if self.dry:
+            return None
+        x, y = pyautogui.position()
+        return min(max(x / (self.w - 1), 0.0), 1.0), min(max(y / (self.h - 1), 0.0), 1.0)
+
     def apply(self, a):
         if isinstance(a, SetVolume):
             self.level = a.level

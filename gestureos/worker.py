@@ -158,6 +158,8 @@ class Worker(QThread):
                 if self._rebuild:
                     self._rebuild = False
                     roles = {"mouse": _Role(s, MouseFSM(s)), "volume": _Role(s, VolumeFSM(s))}
+                    if not self.dry:
+                        roles["mouse"].fsm.where = ctrl.cursor
                 if self._reload:
                     self._reload = False
                     model = pose_model.load(str(paths.MODEL)) if paths.MODEL.exists() else None

@@ -109,6 +109,8 @@ class MouseFSM:
         self.s = settings
         self.fx, self.fy = OneEuro(), OneEuro()
         self.paused = False
+        self.cur = None  # cursor (0..1); kept when the hand leaves, so the next move carries on from it
+        self.where = None  # optional () -> (x, y) 0..1 of the real cursor, read when the hand comes back
         self._clear()
 
     def _clear(self):
@@ -119,7 +121,7 @@ class MouseFSM:
         self.cool_until = self.swallow_until = 0.0
         self.click_t, self.click_at = None, None
         self.ready_t = -1e9
-        self.cur = self.prev = None  # cursor (0..1) and last filtered hand position; None = re-anchor
+        self.prev = None  # last filtered hand position; None = re-anchor without moving the cursor
         self.fx.reset()
         self.fy.reset()
 
@@ -151,7 +153,7 @@ class MouseFSM:
             self.paused = False
             self.fx.reset()  # restart smoothing so the cursor does not glide
             self.fy.reset()
-            self.cur = self.prev = None
+            self.prev = None
             acts.append(Paused(False))
         elif pose == "open_palm":
             self.paused = True
@@ -183,9 +185,12 @@ class MouseFSM:
             ry = min(max((lm[5, 1] - y0) / (y1 - y0), 0), 1)
             mc = 0.5 + (1 - s.smoothing) * 2.5
             h = (self.fx(rx, t, mc, _BETA), self.fy(ry, t, mc, _BETA))
+            anchored = self.prev is not None
+            if not anchored and self.where is not None:
+                self.cur = self.where()  # carry on from the real cursor, even if the touchpad moved it
             if self.cur is None:
-                self.cur = h  # first frame: absolute position
-            elif self.prev is not None and t > self.prev_t:
+                self.cur = h  # very first frame: absolute position
+            elif anchored and t > self.prev_t:
                 dx, dy = h[0] - self.prev[0], h[1] - self.prev[1]
                 d = math.hypot(dx, dy)
                 if d >= _MOVE_DEAD:
@@ -196,7 +201,9 @@ class MouseFSM:
             if h is not self.prev:
                 self.prev, self.prev_t = h, t
             # relative motion drifts; when the hand reaches an edge of the area the cursor goes to that screen edge
-            self.cur = tuple(r if r in (0, 1) else c for r, c in zip((rx, ry), self.cur))
+            # (not on the frame the hand comes back: re-centring the hand must not move the cursor)
+            if anchored:
+                self.cur = tuple(r if r in (0, 1) else c for r, c in zip((rx, ry), self.cur))
             acts.append(Move(*self.cur))
         if pose == "two_fingers" and not self.pinching:
             self.two_t = t if self.two_t is None else self.two_t

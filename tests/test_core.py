@@ -397,3 +397,22 @@ def test_setup_steps_cover_every_pose_with_a_drawing():
     from gestureos.ui.pose_art import ART
     from gestureos.ui.setup import STEPS
     assert {p for p, *_ in STEPS} == set(POSES) == set(ART)
+
+
+def test_cursor_carries_on_when_the_hand_comes_back():
+    def at(x, y):
+        lm = make_hand("point")
+        lm[:, :2] = lm[:, :2] * 0.1 + (x, y) - lm[5, :2] * 0.1
+        return lm
+    moves = lambda acts: [(a.x, a.y) for a in acts if isinstance(a, Move)]
+    f = MouseFSM(S)
+    t = 0.0
+    for k in range(10):  # move right
+        f.update("point", at(0.5 + 0.01 * k, 0.45), t); t += 1 / 30
+    last = f.cur
+    f.update(None, None, t); t += 0.5  # hand leaves the frame
+    back = moves(f.update("point", at(0.80, 0.30), t))  # comes back somewhere else, even at the area edge
+    assert back == [last]
+    f.where = lambda: (0.2, 0.7)  # the touchpad moved the real cursor meanwhile
+    f.update(None, None, t + 0.1)
+    assert moves(f.update("point", at(0.6, 0.5), t + 0.5)) == [(0.2, 0.7)]
