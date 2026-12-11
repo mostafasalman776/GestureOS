@@ -45,7 +45,7 @@ def main(path):
     X, y, groups = dataset.load("data/landmarks.csv")
     wizard = np.array([g.startswith("user-") for g in groups])
     clfs = {"current model": lambda lm: current.predict(lm)[0],
-            "app (model, rules <0.8)": None,  # what the app ran, as logged
+            "app (model, rules <0.8)": lambda lm: (lambda p, c: p if c >= s.pose_confidence else rules_classify(lm, s)[0])(*current.predict(lm)),
             "rules only": lambda lm: rules_classify(lm, s)[0]}
     for name, est in pm._models().items():
         est.fit(X[wizard], y[wizard])
@@ -63,6 +63,9 @@ def main(path):
         head = f"{'pose':<14}{'n':>5}" + "".join(f"{k[:22]:>24}" for k in clfs)
         print(head)
         for (name, want), seg in zip(order, segs):
+            if not seg:
+                print(f"{name:<14}    0  (not recorded)")
+                continue
             lms = [np.array(r["lm"]) for r in seg]
             cells = []
             for k, f in clfs.items():
