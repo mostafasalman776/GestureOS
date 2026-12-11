@@ -451,3 +451,16 @@ def test_thumbs_up_plays_or_pauses_media_instead_of_muting():
     f = VolumeFSM(S)
     acts = [a for k in range(40) for a in f.update("fist", like, k / 30)]  # the model calls it a fist
     assert acts == [PlayPause()]  # once per hold, and no mute
+
+
+def test_index_up_moves_the_cursor_faster_than_a_closed_hand():
+    def travel(pose, shape):
+        f = MouseFSM(S)
+        for k in range(10):
+            lm = pt(0.5 + 0.01 * k, 0.45)
+            if shape is not None:
+                lm = shape - shape[5] + lm[5]
+            acts = f.update(pose, lm, k / 30)
+        return [a for a in acts if isinstance(a, Move)][-1].x
+    fist = make_hand("fist") * 0.1
+    assert travel("point", fist) - 0.5 > 1.5 * (travel("fist", fist) - 0.5)

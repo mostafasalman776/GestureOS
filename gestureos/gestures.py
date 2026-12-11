@@ -80,6 +80,7 @@ _SCROLL_DEAD = 0.015  # frame height around the start point that does not scroll
 _SCROLL_RATE = 250  # clicks per second for each frame height past the dead zone
 _MOVE_DEAD = 0.002  # per-frame hand delta (mouse_area units) treated as tremor
 _SPEED_REF = 0.5  # area units/s that map 1:1; slower is finer (down to 0.6x), faster is coarser (up to 3x)
+_POINT_BOOST = 2.0  # pointer gain multiplier while the index is up
 _SWALLOW = 1.0  # s after a right click in which a pinch start is ignored
 
 
@@ -213,6 +214,8 @@ class MouseFSM:
                 d = math.hypot(dx, dy)
                 if d >= _MOVE_DEAD:
                     gain = s.pointer_speed * min(max(d / (t - self.prev_t) / _SPEED_REF, 0.6), 3.0)
+                    if pose == "point":
+                        gain *= _POINT_BOOST  # index up = travel; a closed hand stays at normal speed to aim
                     self.cur = tuple(min(max(c + gain * v, 0.0), 1.0) for c, v in zip(self.cur, (dx, dy)))
                 else:
                     h = self.prev  # keep the anchor so a slow steady move adds up instead of being eaten as tremor
