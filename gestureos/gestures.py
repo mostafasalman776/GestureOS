@@ -1,7 +1,7 @@
 import math
 from dataclasses import dataclass
 
-from .features import tip_distance
+from .features import bend_angles, tip_distance
 
 
 @dataclass(frozen=True)
@@ -12,6 +12,10 @@ class Move:
 
 @dataclass(frozen=True)
 class LeftClick: pass
+
+
+@dataclass(frozen=True)
+class DoubleClick: pass
 
 
 @dataclass(frozen=True)
@@ -63,6 +67,7 @@ class Debouncer:
 
 
 _BETA = 0.5  # coords are 0..1, so beta must be far larger than the usual pixel-space 0.007-0.02
+_STRAIGHT = 2.3  # rad, same as the rules classifier
 _SCROLL_DEAD = 0.015  # frame height around the start point that does not scroll
 _SCROLL_RATE = 250  # clicks per second for each frame height past the dead zone
 _MOVE_DEAD = 0.002  # per-frame hand delta (mouse_area units) treated as tremor
@@ -109,6 +114,7 @@ class MouseFSM:
         self.pinch_t = self.mid_t = self.two_t = self.scroll_y = None
         self.scroll_t, self.scroll_acc = None, 0.0
         self.cool_until = self.swallow_until = 0.0
+        self.click_t, self.click_at = None, None
         self.ready_t = -1e9
         self.cur = self.prev = None  # cursor (0..1) and last filtered hand position; None = re-anchor
         self.fx.reset()
@@ -122,7 +128,16 @@ class MouseFSM:
             self._clear()
             return acts
         if self.pinching and (pose == "open_palm" or tip_distance(lm, 4, 8) > s.pinch_release):
-            acts.append(DragEnd() if self.drag else LeftClick())
+            if self.drag:
+                acts.append(DragEnd())
+            elif self.click_t is not None and t - self.click_t <= s.double_click_window:
+                # a hand cannot pinch twice inside the OS double-click time, so send the pair ourselves,
+                # back on the spot of the first click
+                acts += [Move(*self.click_at), DoubleClick()] if self.click_at else [DoubleClick()]
+                self.click_t = None
+            else:
+                acts.append(LeftClick())
+                self.click_t, self.click_at = t, self.cur
             self.pinching = self.drag = False
             self.cool_until = t + s.command_cooldown
         if self.paused:
@@ -180,7 +195,12 @@ class MouseFSM:
             acts.append(Move(*self.cur))
         if pose == "two_fingers" and not self.pinching:
             self.two_t = t if self.two_t is None else self.two_t
-            if t - self.two_t >= s.command_hold and t >= self.cool_until:
+            # the debounced pose lags the hand: while the fingers fold into a fist the tips drop and read as
+            # scroll down, so scroll only while index and middle are straight in this very frame
+            straight = bool((bend_angles(lm)[1:3] > _STRAIGHT).all())
+            if not straight:
+                self.scroll_acc = 0.0
+            elif t - self.two_t >= s.command_hold and t >= self.cool_until:
                 # joystick: the hand's offset from where scrolling started sets a speed that keeps going
                 y = (lm[8, 1] + lm[12, 1]) / 2  # fingertips: tilting the two fingers is enough, the hand need not travel
                 if self.scroll_y is None:

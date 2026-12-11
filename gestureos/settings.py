@@ -20,7 +20,7 @@ class Settings:
     arm_window: float = 0.5  # s a pinch may start after an index-up pose
     pointer_speed: float = 1.0  # cursor gain, 1 = default
     drag_after: float = 0.4  # s
-    double_click_window: float = 0.4  # s
+    double_click_window: float = 1.0  # s between two pinch clicks that make a double click
     mouse_area: tuple = (0.45, 0.25, 0.85, 0.65)  # x0, y0, x1, y1 in frame coords
     volume_closed: float = 0.15
     volume_open: float = 1.10

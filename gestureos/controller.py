@@ -3,7 +3,7 @@ import ctypes
 
 import pyautogui
 
-from .gestures import (DragEnd, DragStart, LeftClick, Move, Paused, RightClick, Scroll,
+from .gestures import (DoubleClick, DragEnd, DragStart, LeftClick, Move, Paused, RightClick, Scroll,
                        SetVolume, ToggleMute)
 
 pyautogui.FAILSAFE = False   # the cursor reaches screen corners by design; Space pauses control
@@ -45,6 +45,8 @@ class OSController:
             pyautogui.moveTo(int(a.x * (self.w - 1)), int(a.y * (self.h - 1)), _pause=False)
         elif isinstance(a, LeftClick):
             pyautogui.click()
+        elif isinstance(a, DoubleClick):
+            pyautogui.doubleClick()
         elif isinstance(a, RightClick):
             pyautogui.click(button="right")
         elif isinstance(a, DragStart):
