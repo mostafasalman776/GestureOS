@@ -358,3 +358,19 @@ def test_two_pinch_clicks_make_a_double_click():
         out += f.update("point", open_, t); t += 0.3
     kinds = [type(a) for a in out if not isinstance(a, Move)]
     assert kinds == [LeftClick, DoubleClick]
+
+
+def test_volume_holds_steady_and_rolls_back_on_exit():
+    f = VolumeFSM(S)
+    sets = lambda acts: [a.level for a in acts if isinstance(a, SetVolume)]
+    t = 0.0
+    for k in range(20):  # settle at about half
+        f.update("volume", vol(0.6), t); t += 1 / 30
+    held = [x for k in range(30) for x in sets(f.update("volume", vol(0.6 + (0.02 if k % 2 else -0.02)), t + k / 30))]
+    assert held == []  # small shake: no change
+    t += 1.0
+    level = f.sent
+    for k in range(6):  # fingers closing while the pose still reads volume
+        f.update("volume", vol(0.6 - 0.08 * k), t + k / 30)
+    assert f.sent < level
+    assert sets(f.update("fist", make_hand("fist"), t + 0.5)) == [level]

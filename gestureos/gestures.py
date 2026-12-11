@@ -68,6 +68,8 @@ class Debouncer:
 
 _BETA = 0.5  # coords are 0..1, so beta must be far larger than the usual pixel-space 0.007-0.02
 _STRAIGHT = 2.3  # rad, same as the rules classifier
+_VOL_STEP = 0.05  # volume moves in 5 % steps
+_VOL_ROLLBACK = 0.3  # s of level to undo when the volume pose ends
 _SCROLL_DEAD = 0.015  # frame height around the start point that does not scroll
 _SCROLL_RATE = 250  # clicks per second for each frame height past the dead zone
 _MOVE_DEAD = 0.002  # per-frame hand delta (mouse_area units) treated as tremor
@@ -221,12 +223,17 @@ class MouseFSM:
 
 
 class VolumeFSM:
+    """Volume in 5 % steps with hysteresis so a held hand keeps one level, and on leaving the pose the
+    level goes back to where it was 0.3 s earlier: closing the fingers to stop would otherwise lower it."""
+
     def __init__(self, settings):
         self.s = settings
         self.level = None
         self.sent = None
         self.fist_t = None
         self.fired = False
+        self.hist = []  # (t, level sent)
+        self.was_volume = False
 
     def update(self, pose, lm, t):
         acts = []
@@ -243,7 +250,19 @@ class VolumeFSM:
             raw = (tip_distance(lm, 4, 8) - s.volume_closed) / (s.volume_open - s.volume_closed)
             raw = min(max(raw, 0.0), 1.0)
             self.level = raw if self.level is None else s.smoothing * self.level + (1 - s.smoothing) * raw
-            if self.sent is None or abs(self.level - self.sent) >= 0.01:
-                self.sent = self.level
-                acts.append(SetVolume(self.level))
+            step = _VOL_STEP * round(self.level / _VOL_STEP)
+            if self.sent is None or abs(self.level - self.sent) >= _VOL_STEP * 0.75:
+                if step != self.sent:
+                    self.sent = step
+                    acts.append(SetVolume(step))
+            self.hist = [(ht, hl) for ht, hl in self.hist if t - ht <= 1.0] + [(t, self.sent)]
+            self.was_volume = True
+        elif self.was_volume:
+            self.was_volume, self.level = False, None
+            last = self.hist[-1][0] if self.hist else t
+            before = [hl for ht, hl in self.hist if last - ht >= _VOL_ROLLBACK]
+            if before and before[-1] != self.sent:
+                self.sent = before[-1]
+                acts.append(SetVolume(self.sent))
+            self.hist = []
         return acts
