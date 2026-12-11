@@ -4,10 +4,10 @@ import time
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
-from .. import model, paths
+from .. import paths
 from . import theme as T
 from .pose_art import PoseArt
-from .train import TrainJob, pct
+from .train import TrainJob, pct, use_model
 from .widgets import Bar, CameraView, card, label
 
 SAMPLES = 150  # about 5 s per pose at 30 fps
@@ -240,36 +240,42 @@ class SetupPage(QWidget):
         self._finish_setup()
 
     def _trained(self, results):
+        self.results = results
         best = max(results, key=lambda k: results[k].macro_f1)
+        self.use_btns = {}
         for name in sorted(results, key=lambda k: -results[k].macro_f1):
             r = results[name]
             row = QHBoxLayout()
             row.addWidget(label(name, 13, T.TEXT if name == best else T.TEXT2), 1)
             row.addWidget(label(f"{pct(r.macro_f1):.1f}", 12, T.TEXT2, mono=True))
             bar = Bar(T.TEXT if name == best else T.TEXT3, 4)
-            bar.setFixedWidth(160)
+            bar.setFixedWidth(140)
             bar.set_value(pct(r.macro_f1) / 100)
             row.addWidget(bar)
+            b = QPushButton("Use")
+            b.setObjectName("use")
+            b.setFixedWidth(72)
+            b.clicked.connect(lambda _=False, n=name: self._use(n))
+            row.addWidget(b)
+            self.use_btns[name] = b
             holder = QWidget()
             holder.setLayout(row)
             self.rows.addWidget(holder)
         try:
-            if results[best].estimator is None:  # the rules won: drop any old model
-                paths.MODEL.unlink(missing_ok=True)
-                paths.MODEL_NAME.unlink(missing_ok=True)
-                name, how = "rules only", "The built-in rules scored best, so the app keeps using them."
-            else:
-                model.save(results[best].estimator, str(paths.MODEL))
-                paths.MODEL_NAME.write_text(best)
-                name, how = best, f"{best} scored best, so the app uses it. When it is unsure, the built-in rules decide."
-            self.win.worker.reload_model()
-            self.win.set_model_name(name)
+            self._use(best)
             self.done_title.setText("Your model is ready")
-            self.done_text.setText(f"F1 on held-out samples. {how}")
+            self.done_text.setText(f"F1 on held-out samples. {best} scored best, so it is in use. "
+                                   "Press Use to pick another one, now or later from Train and evaluate.")
         except Exception as e:
             self.done_title.setText("Could not save the model")
             self.done_text.setText(f"{e}. The app will use the built-in rules.")
         self._finish_setup()
+
+    def _use(self, name):
+        use_model(self.win, name, self.results[name])
+        for n, b in self.use_btns.items():
+            b.setText("In use" if n == name else "Use")
+            b.setEnabled(n != name)
 
     def _finish_setup(self):
         paths.SETUP_DONE.parent.mkdir(parents=True, exist_ok=True)

@@ -1,3 +1,4 @@
+import joblib
 import numpy as np
 from PySide6.QtCore import QRectF, Qt, QThread, Signal
 from PySide6.QtGui import QColor, QPainter
@@ -22,9 +23,32 @@ class TrainJob(QThread):
     def run(self):
         try:
             X, y, g = dataset.load(str(paths.DATA))
-            self.done.emit(model.compare(X, y, g))
+            results = model.compare(X, y, g)
+            joblib.dump(results, paths.RESULTS)
+            self.done.emit(results)
         except Exception as e:
             self.failed.emit(f"{type(e).__name__}: {e}")
+
+
+def load_results():
+    try:
+        return joblib.load(paths.RESULTS) if paths.RESULTS.exists() else {}
+    except Exception:
+        return {}
+
+
+def use_model(win, name, result):
+    """Make one trained model (or the rules, estimator None) the one the live view uses."""
+    if result.estimator is None:
+        paths.MODEL.unlink(missing_ok=True)
+        paths.MODEL_NAME.unlink(missing_ok=True)
+        name = "rules only"
+    else:
+        model.save(result.estimator, str(paths.MODEL))
+        paths.MODEL_NAME.write_text(name)
+    win.worker.reload_model()
+    win.set_model_name(name)
+    return name
 
 
 class Matrix(QWidget):
@@ -161,6 +185,11 @@ class TrainPage(QWidget):
         ok = self.has_data()
         self.stack.setCurrentIndex(1 if ok else 0)
         self.btn.setVisible(ok)
+        if ok and not (self.job and self.job.isRunning()):
+            saved = load_results()  # the wizard may have trained since
+            if saved:
+                self.on_done(saved)
+                self.msg.setText("Results from the last training. Press Use to switch model.")
 
     def train(self):
         self.btn.setEnabled(False)
@@ -191,14 +220,22 @@ class TrainPage(QWidget):
                 if i:
                     it.setFont(T.font(12, 400, True))
                 self.table.setItem(row, i, it)
-            if getattr(r, "estimator", None) is not None:
-                b = QPushButton("Use")
-                b.setObjectName("use")
-                b.clicked.connect(lambda _=False, n=name: self.use(n))
-                self.table.setCellWidget(row, 4, b)
+            b = QPushButton("Use")
+            b.setObjectName("use")
+            b.clicked.connect(lambda _=False, n=name: self.use(n))
+            self.table.setCellWidget(row, 4, b)
             self.table.setRowHeight(row, 34)
         best = max(results, key=lambda k: results[k].accuracy)
         self.select(best)
+        self.mark_in_use()
+
+    def mark_in_use(self):
+        cur = self.win.model_name
+        for i in range(self.table.rowCount()):
+            n, b = self.table.item(i, 0).text(), self.table.cellWidget(i, 4)
+            on = n == cur or (n == "Rules only" and cur == "rules only")
+            b.setText("In use" if on else "Use")
+            b.setEnabled(not on)
 
     def select(self, name):
         r = self.results.get(name)
@@ -218,10 +255,8 @@ class TrainPage(QWidget):
 
     def use(self, name):
         try:
-            model.save(self.results[name].estimator, str(paths.MODEL))
-            paths.MODEL_NAME.write_text(name)
-            self.win.worker.reload_model()
-            self.win.set_model_name(name)
-            self.msg.setText(f"{name} saved and loaded by the live view.")
+            use_model(self.win, name, self.results[name])
+            self.mark_in_use()
+            self.msg.setText(f"{name} is now used by the live view.")
         except Exception as e:
             self.msg.setText(f"Could not save the model. {e}")
