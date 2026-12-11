@@ -131,6 +131,12 @@ def test_pause_resume():
     assert acts[0] == Paused(False) and isinstance(acts[1], Move)
 
 
+def test_open_palm_label_on_folded_fingers_does_not_pause():
+    f = MouseFSM(S)
+    f.update("point", pt(), 0)
+    assert Paused(True) not in f.update("open_palm", make_hand("fist"), 0.1) and not f.paused
+
+
 def test_move_maps_area():
     m = MouseFSM(S).update("point", pt(0.65, 0.45), 0)[0]
     assert (m.x, m.y) == pytest.approx((0.5, 0.5))

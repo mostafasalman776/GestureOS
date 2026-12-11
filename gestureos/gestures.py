@@ -180,6 +180,10 @@ class MouseFSM:
     def update(self, pose, lm, t):
         if pose == "two_fingers" and lm is not None and thumb_out(lm):
             pose = "point"  # thumb out with two fingers is a relaxed move pose, scroll needs the thumb tucked
+        if pose == "open_palm" and lm is not None and not (bend_angles(lm)[1:] > _STRAIGHT).all():
+            # the model says open palm for 2-3 frames while the pinky rises out of a fist, which paused the
+            # start of every letter; a real open palm has all four fingers straight
+            pose = "none"
         acts, s = [], self.s
         if lm is None or pose is None:
             if self.drag:
