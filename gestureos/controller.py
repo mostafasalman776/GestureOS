@@ -1,13 +1,24 @@
 """Applies Actions to the OS: mouse via pyautogui, volume via pycaw. dry=True does nothing."""
 import ctypes
+import os
 
 import pyautogui
 
-from .gestures import (DoubleClick, DragEnd, DragStart, LeftClick, Move, Paused, PlayPause, RightClick, Scroll,
+from .gestures import (DoubleClick, DragEnd, DragStart, LeftClick, Letter, Move, Paused, PlayPause, RightClick, Scroll,
                        SetVolume, ToggleMute)
 
 pyautogui.FAILSAFE = False   # the cursor reaches screen corners by design; Space pauses control
 pyautogui.PAUSE = 0
+
+APPS = {"B": "brave.exe", "S": "spotify:", "O": "explorer.exe", "N": "notepad.exe"}  # ShellExecute finds these by name
+
+
+def _foreign_window():
+    """The foreground window, unless it is ours: a W drawn while looking at GestureOS must not close it."""
+    u = ctypes.windll.user32
+    hwnd, pid = u.GetForegroundWindow(), ctypes.c_ulong()
+    u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return hwnd if hwnd and pid.value != os.getpid() else None
 
 
 class OSController:
@@ -62,6 +73,16 @@ class OSController:
         elif isinstance(a, DragEnd):
             pyautogui.mouseUp()
             self.dragging = False
+        elif isinstance(a, Letter) and a.ch in APPS:
+            try:
+                os.startfile(APPS[a.ch])
+            except OSError:
+                pass  # app not installed: the toast already said what was tried
+        elif isinstance(a, Letter) and a.ch in ("W", "M") and (hwnd := _foreign_window()):
+            if a.ch == "W":
+                ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE: the app may still ask to save
+            else:
+                ctypes.windll.user32.ShowWindow(hwnd, 6)  # SW_MINIMIZE
         elif isinstance(a, PlayPause):
             pyautogui.press("playpause")  # Windows sends it to the last media session: browser, Spotify, ...
         elif isinstance(a, Scroll):

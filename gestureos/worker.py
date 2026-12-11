@@ -4,13 +4,14 @@ import time
 import traceback
 
 import cv2
-from PySide6.QtCore import QPointF, QThread, Signal
+from PySide6.QtCore import QPointF, Qt, QThread, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPen
 
 from . import dataset, features, model as pose_model, paths
 from .controller import OSController
-from .gestures import (COMMAND_POSES, DoubleClick, DragEnd, DragStart, Debouncer, LeftClick, MouseFSM, Paused, PlayPause, frame_edge, RightClick,
+from .gestures import (COMMAND_POSES, DoubleClick, DragEnd, DragStart, Debouncer, LeftClick, Letter, MouseFSM, Paused, PlayPause, frame_edge, RightClick,
                        SetVolume, ToggleMute, VolumeFSM)
+from .letters import ACTIONS as LETTER_ACTIONS
 from .poses import rules_classify
 import json, os
 _LOG = open(os.environ["GESTUREOS_LOG"], "w") if os.environ.get("GESTUREOS_LOG") else None
@@ -33,7 +34,7 @@ LOGGED = {LeftClick: "Left click", DoubleClick: "Double click", RightClick: "Rig
           DragEnd: "Drag end", ToggleMute: "Mute toggled", PlayPause: "Play / pause"}
 
 
-def to_qimage(bgr, hands, draw: bool) -> QImage:
+def to_qimage(bgr, hands, draw: bool, stroke=None) -> QImage:
     h, w = bgr.shape[:2]
     rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
     img = QImage(rgb.data, w, h, 3 * w, QImage.Format_RGB888).copy()
@@ -50,6 +51,15 @@ def to_qimage(bgr, hands, draw: bool) -> QImage:
             for i, pt in enumerate(pts):
                 p.setBrush(QColor(DOT[i]))
                 p.drawEllipse(pt, 4.5, 4.5)
+        p.end()
+    if stroke and len(stroke) > 1:  # pinky letter being drawn
+        p = QPainter(img)
+        p.setRenderHint(QPainter.Antialiasing)
+        pen = QPen(QColor(PINKY), 6)
+        pen.setCapStyle(Qt.RoundCap)
+        pen.setJoinStyle(Qt.RoundJoin)
+        p.setPen(pen)
+        p.drawPolyline([QPointF(x * w, y * h) for x, y in stroke])
         p.end()
     return img
 
@@ -235,6 +245,8 @@ class Worker(QThread):
                             ctrl.apply(a)
                             name = LOGGED.get(type(a)) or ("Paused" if isinstance(a, Paused) and a.on else
                                                            "Resumed" if isinstance(a, Paused) else None)
+                            if isinstance(a, Letter):
+                                name = LETTER_ACTIONS.get(a.ch, "Letter not clear, draw it bigger")
                             if isinstance(a, ToggleMute):
                                 name = "Muted" if ctrl.muted else "Unmuted"
                             if name:
@@ -254,11 +266,11 @@ class Worker(QThread):
                 dt = time.perf_counter() - last_t
                 last_t = time.perf_counter()
                 fps = fps * 0.9 + (1 / dt if dt > 0 else 0) * 0.1
-                self.frame.emit(to_qimage(bgr, hands, self.show_landmarks))
+                self.frame.emit(to_qimage(bgr, hands, self.show_landmarks, roles["mouse"].fsm.stroke if active else None))
                 self.status.emit(dict(
                     fps=fps, ms=ms, n_hands=len(hands), mouse=info.get("mouse"), volume=info.get("volume"),
                     level=level, paused=fsm_paused or not self.control_on, control_on=self.control_on,
-                    collecting=collecting, last_action=last_action,
+                    collecting=collecting, last_action=last_action, drawing=roles["mouse"].fsm.stroke is not None,
                     model="trained" if model is not None else "rules", res=(bgr.shape[1], bgr.shape[0]),
                     cam=cam_idx))
             except Exception as e:

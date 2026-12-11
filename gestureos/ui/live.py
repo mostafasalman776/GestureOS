@@ -3,6 +3,7 @@ import time
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from . import theme as T
+from ..letters import LABELS as LETTERS
 from .widgets import POSE_LABEL, Bar, CameraView, Header, card, label
 
 
@@ -37,6 +38,10 @@ class LivePage(QWidget):
         self.v_sub = label("", 12, T.TEXT3, mono=True)
         for w in (self.v_title, self.v_big, self.v_bar, self.v_sub):
             l.addWidget(w)
+        rl.addWidget(c)
+        c, l = card("Letters · pinky up, draw, fold")
+        l.addWidget(label("\n".join(f"{k}   {v}" for k, v in LETTERS.items()),
+                          12, T.TEXT2, mono=True))
         rl.addWidget(c)
         c, l = card("Recent actions")
         self.log_lbl = label("Nothing yet", 12, T.TEXT2, mono=True)
@@ -83,6 +88,7 @@ class LivePage(QWidget):
         self.view.set_stats(f"{st['fps']:.0f} fps · {st['ms']:.0f} ms")
         self.btn.setText("Resume control" if not st["control_on"] else "Pause control")
         self.view.set_note("Paused · open palm or Space" if st["paused"] else
+                           "Drawing a letter · fold the pinky to finish" if st.get("drawing") else
                            "No hand in frame" if n == 0 else "")
         m = st["mouse"]
         if m:

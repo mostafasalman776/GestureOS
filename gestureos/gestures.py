@@ -2,7 +2,8 @@ import math
 from dataclasses import dataclass
 
 from .features import bend_angles, tip_distance
-from .poses import thumb_out, thumbs_up
+from .letters import recognize
+from .poses import pinky_up, thumb_out, thumbs_up
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,11 @@ class PlayPause: pass
 
 
 @dataclass(frozen=True)
+class Letter:
+    ch: str | None  # None: drawn but not clear enough to act on
+
+
+@dataclass(frozen=True)
 class Paused:
     on: bool
 
@@ -82,6 +88,8 @@ _MOVE_DEAD = 0.002  # per-frame hand delta (mouse_area units) treated as tremor
 _SPEED_REF = 0.5  # area units/s that map 1:1; slower is finer (down to 0.6x), faster is coarser (up to 3x)
 _POINT_BOOST = 2.0  # pointer gain multiplier while the index is up
 _UNDO = 0.3  # s of cursor motion undone when a command pose freezes it: the thumb moving in drags the hand
+_DRAW_FRAMES = 3  # frames the pinky must be up to start a letter, and down to end it
+_DRAW_MIN = 0.08  # frame widths of pinky travel below which a stroke is a twitch, not a letter
 _SWALLOW = 1.0  # s after a right click in which a pinch start is ignored
 
 
@@ -140,8 +148,31 @@ class MouseFSM:
         self.ready_t = -1e9
         self.prev = None  # last filtered hand position; None = re-anchor without moving the cursor
         self.trail = []  # (t, cursor) of recent moves, for the undo on freeze
+        self.stroke, self.pk, self.npk = None, 0, 0  # pinky letter being drawn (frame coords), up / down frame counts
         self.fx.reset()
         self.fy.reset()
+
+    def _draw(self, lm, t):
+        """Pinky up alone draws a letter with the pinky tip; folding it reads the letter. None = not drawing."""
+        up = pinky_up(lm)
+        if self.stroke is None:
+            self.pk = self.pk + 1 if up else 0
+            if self.pk < _DRAW_FRAMES:
+                return None
+            self.stroke, self.npk = [], 0
+        self.prev = None  # the cursor holds while drawing and re-anchors after
+        if up:
+            self.npk = 0
+            self.stroke.append((float(lm[20, 0]), float(lm[20, 1])))
+            return []
+        self.npk += 1
+        if self.npk < _DRAW_FRAMES:
+            return []
+        stroke, self.stroke, self.pk = self.stroke, None, 0
+        if sum(math.dist(a, b) for a, b in zip(stroke, stroke[1:])) < _DRAW_MIN:
+            return []
+        self.cool_until = t + self.s.command_cooldown
+        return [Letter(recognize(stroke)[0])]
 
     def update(self, pose, lm, t):
         if pose == "two_fingers" and lm is not None and thumb_out(lm):
@@ -152,6 +183,10 @@ class MouseFSM:
                 acts.append(DragEnd())
             self._clear()
             return acts
+        if not self.pinching and not self.paused:
+            drawn = self._draw(lm, t)
+            if drawn is not None:
+                return drawn
         if self.pinching and (pose == "open_palm" or tip_distance(lm, 4, 8) > s.pinch_release):
             if self.drag:
                 acts.append(DragEnd())

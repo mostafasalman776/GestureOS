@@ -11,6 +11,12 @@ def thumb_out(lm) -> bool:
     return bool(bend_angles(lm)[0] > _STRAIGHT and tip_distance(lm, 4, 5) > 0.6)
 
 
+def pinky_up(lm) -> bool:
+    # only the pinky straight: the pose for drawing a letter; the classifier has no class for it
+    ang = bend_angles(lm)
+    return bool(ang[4] > _STRAIGHT and (ang[1:4] < _STRAIGHT).all())
+
+
 def thumbs_up(lm) -> bool:
     # four fingers folded, thumb away from the palm and the highest point of the hand (y grows downward);
     # checked by shape because the classifier has no such class and calls it a fist

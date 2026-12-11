@@ -489,3 +489,43 @@ def test_cursor_keeps_moving_below_the_mouse_area():
     for k in range(10, 15):
         f.update("fist", pt(0.6, y1 - 0.02 + 0.004 * k), k / 30)
     assert f.cur[1] > below
+
+
+def test_letters_are_read_from_noisy_strokes_of_any_size():
+    import random
+    from gestureos.letters import ACTIONS, _SHAPES, _resample, recognize
+    rng = random.Random(0)
+    for k in ACTIONS:
+        for _ in range(20):
+            sx, sy, ox, oy = rng.uniform(.1, .3), rng.uniform(.1, .3), rng.uniform(.2, .6), rng.uniform(.2, .6)
+            stroke = [(ox + sx * x + rng.gauss(0, .006), oy + sy * y + rng.gauss(0, .006)) for x, y in _resample(_SHAPES[k], 30)]
+            assert recognize(stroke)[0] == k
+    assert recognize(_resample([(0.2, 0.5), (0.5, 0.5)], 30))[0] is None  # a plain line acts on nothing
+    assert recognize([(0.5, 0.5)] * 3)[0] is None
+
+
+def test_pinky_draws_a_letter_and_holds_the_cursor():
+    import numpy as np
+    from gestureos.gestures import Letter
+    from gestureos.letters import _SHAPES, _resample
+    f = MouseFSM(S)
+    f.update("point", pt(0.6, 0.45), 0.0)
+    cur = f.cur
+    pinky = make_hand("fist")
+    pinky[17:21] = [(0.45, -0.1, 0), (0.55, -0.4, 0), (0.6, -0.6, 0), (0.65, -0.8, 0)]  # pinky straight
+    pinky = pinky * 0.1 + (0.5, 0.5, 0)
+    t, acts = 0.1, []
+    for i, (x, y) in enumerate(_resample(_SHAPES["N"], 30)):
+        lm = pinky.copy()
+        lm[:, :2] += np.array([0.2 * x, 0.2 * y]) - pinky[20, :2] + (0.4, 0.3)
+        a = f.update("none", lm, t)
+        if i >= 2:  # from the third pinky frame the letter is being drawn
+            acts += a
+        else:
+            cur = f.cur
+        t += 1 / 30
+    assert f.stroke is not None and not [a for a in acts if isinstance(a, Move)] and f.cur == cur
+    for _ in range(3):  # pinky folds
+        acts = f.update("fist", make_hand("fist") * 0.1 + (0.5, 0.5, 0), t)
+        t += 1 / 30
+    assert Letter("N") in acts and f.stroke is None

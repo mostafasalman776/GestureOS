@@ -112,3 +112,9 @@ When data/setup_done is missing the window opens SetupPage instead of the sideba
 TrainJob saves every Result of a training to models/results.joblib. The Train page loads it when it opens, so any model, or the rules, can be put in use later without training again (ui.train.use_model).
 
 Models compared: SVM (RBF), random forest, k-NN (k = 5), a small neural net (MLP, 64 hidden units, about 1 ms per prediction against about 14 ms for the forest) and the rules.
+
+## Letters drawn with the pinky
+
+- Mouse hand, checked by shape on any label (the classifier has no class for it): only the pinky straight (bend > 2.3 rad, index, middle and ring below). 3 frames up start a stroke, 3 frames down end it. While drawing the cursor holds and clicks are off; the stroke is the pinky tip (landmark 20) in frame coords and is drawn on the camera view in the pinky colour. Not while pinching or paused; losing the hand drops the stroke.
+- A stroke shorter than 0.08 frame widths is a twitch and does nothing. Otherwise `letters.recognize` matches it: $1 recognizer (Wobbrock et al., UIST 2007) without the rotation step, since M/W and N/Z differ only by rotation. 64 resampled points, scaled to a unit box (uniform when the stroke is a line), centred, mean point distance to one-stroke templates; score = 1 - d / (0.5 * sqrt 2), accepted at >= 0.7. O has a clockwise and an anticlockwise template.
+- Actions (`Letter(ch)`, ch None when no match): B Brave, S Spotify (spotify: URI), O File Explorer, N Notepad, all through ShellExecute (`os.startfile`); W sends WM_CLOSE and M minimizes the foreground window, never GestureOS's own. A toast names the action, or says "Letter not clear, draw it bigger".
