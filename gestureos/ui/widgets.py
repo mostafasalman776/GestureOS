@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton, QSizePo
 
 from . import theme as T
 
-POSE_LABEL = {"point": "Move · hold for right click", "pinch_index": "Click / drag", "pinch_middle": "No action",
+POSE_LABEL = {"point": "Move", "pinch_index": "Click / drag", "pinch_middle": "Right click",
               "two_fingers": "Scroll", "open_palm": "Paused", "fist": "Fist", "volume": "Volume",
               "none": "No pose"}
 POSE_SHORT = {"point": "point", "pinch_index": "pinch idx", "pinch_middle": "pinch mid",

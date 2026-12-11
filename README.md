@@ -19,7 +19,7 @@ Control your Windows computer with your hands through a webcam. The right hand d
 | Right | Any pose except open palm | Move the cursor |
 | Right | Raise the index, then pinch thumb and index and let go | Left click (twice within 1 s is a double click) |
 | Right | Pinch and hold 0.4 s, then move | Drag |
-| Right | Index finger alone up, hand still for 0.4 s | Right click |
+| Right | Thumb touches middle finger | Right click |
 | Right | Two fingers up, tilt them up or down | Scroll, keeps going until you change pose |
 | Right | Open palm | Pause control |
 | Left | L shape, open or close thumb and index | Volume |

@@ -39,7 +39,7 @@ class Settings:
     show_landmarks: bool = True
     detection_confidence: float = 0.7
     stable_frames: int = 2
-    command_frames: int = 4            # frames to confirm pinch_index, two_fingers
+    command_frames: int = 4            # frames to confirm pinch_index, pinch_middle, two_fingers
     pose_confidence: float = 0.8
     smoothing: float = 0.35            # cursor steadiness (1 euro filter); higher = steadier and slower
     pinch_distance: float = 0.30       # tip distance / palm size that counts as touching (rules)
@@ -71,14 +71,14 @@ def save(s: Settings, path="settings.json") -> None
 ### gestures.py
 Actions (frozen dataclasses): `Move(x, y)` (0..1 screen fraction), `LeftClick()`, `DoubleClick()`, `RightClick()`, `DragStart()`, `DragEnd()`, `Scroll(clicks: int)` (+ up), `SetVolume(level: float 0..1)`, `ToggleMute()`, `Paused(on: bool)`.
 
-`Debouncer(n, n_command=None)`: `.update(pose) -> str | None` returns the pose only after it was seen n frames in a row (n_command for pinch_index, two_fingers; default n), else the last stable pose (None at start).
+`Debouncer(n, n_command=None)`: `.update(pose) -> str | None` returns the pose only after it was seen n frames in a row (n_command for pinch_index, pinch_middle, two_fingers; default n), else the last stable pose (None at start).
 
 `MouseFSM(settings)`: `.update(pose: str | None, lm | None, t: float) -> list[Action]`. `pose` is already debounced; `lm None` = hand lost.
 - Cursor anchor is landmark 5 (index MCP), not the tip, so the cursor does not jump when fingers fold. Map anchor through `mouse_area` to 0..1 (clamped), smooth x and y with a 1 euro filter on the frame timestamps (min_cutoff = 0.5 + (1 - smoothing) * 2.5 Hz, beta 0.5 (0..1 coords, so larger than the pixel-space 0.02), d_cutoff 1.0; restarted on resume from pause).
 - Pointer acceleration: only the very first frame of a run places the cursor at the absolute mapping. When the hand comes back (after leaving the frame, a pause or a freeze) the cursor stays where it is: the worker sets MouseFSM.where to the real OS cursor (OSController.cursor), so the hand can be re-centred like lifting a mouse, and a touchpad move in between is respected. After that cursor += gain * delta, delta = change of the filtered position in mouse_area units, speed = |delta| / dt, gain = pointer_speed * clamp(speed / 0.5, 0.6, 3.0). |delta| < 0.002 per frame is tremor and does not move it. Cursor clamped to 0..1. After a frozen period (pinch, right click, scroll) it keeps its place and only the deltas restart, so a drag does not jump. There is no snap to the screen edge (the user re-centres the hand instead). gestures.frame_edge(lm) names the camera frame edge a landmark is within 0.03 of; the worker puts it in the status as mouse.edge and the window shows a toast once per edge, "Hand near the left edge of the camera", while control is on.
 - Any pose except open_palm moves the cursor (user asked for free finger shape, 2026-12-11). Open palm on the mouse hand pauses both hands: while paused the worker feeds the volume FSM no pose. two_fingers with the thumb out (poses.thumb_out) is treated as point: a relaxed move pose; scroll needs the thumb tucked.
 - pinch_index: the pose label starts the pinch only if an index-up pose (point, volume, two_fingers) was the pose within the last arm_window s, so a fist drifting into a pinch never clicks, and not during cooldown. A pinch start within 1.0 s after a RightClick is ignored (no click, no drag). While pinching, the cursor is frozen (Heisenberg effect, Wolf et al. CHI 2020) until DragStart or release; moves resume while dragging. Held >= drag_after -> DragStart once. The pinch ends only when tip_distance(4, 8) > pinch_release (hysteresis, whatever pose label arrives) or on open_palm or hand lost: dragging -> DragEnd, else LeftClick. A second pinch click within double_click_window of the first emits Move(first click spot) + DoubleClick() instead of LeftClick, because two pinches cannot fit inside the OS double-click time.
-- Right click (user's pick, 2026-12-11): pose point (index alone up, not the thumb-out relaxed pose) with knuckle 5 staying within 0.02 image units for 0.4 s, outside cooldown and not while pinching: RightClick once until the pose changes. A pinch started before that is a left click. pinch_middle has no action any more; it stays a class only so a thumb-middle touch is not read as pinch_index, and the setup wizard does not record it. The old 1 s pinch swallow after a right click is gone.
+- pinch_middle: cursor frozen; RightClick once per entry after the pose is held command_hold.
 - two_fingers: cursor holds still. After command_hold, the index and middle fingertip height at that moment is the start point; the offset from it past a 0.015 dead zone sets a scroll speed (250 clicks/s per frame height) that keeps going until the pose changes, up = positive.
 - Cooldown: after LeftClick, RightClick or DragEnd, no RightClick, pinch start or scroll click for command_cooldown. Move is not affected.
 - open_palm: Paused(True) once, no moves until any other pose arrives, then Paused(False).

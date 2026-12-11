@@ -50,7 +50,7 @@ class Paused:
     on: bool
 
 
-COMMAND_POSES = ("pinch_index", "two_fingers")  # act on the world, so they confirm slower
+COMMAND_POSES = ("pinch_index", "pinch_middle", "two_fingers")  # act on the world, so they confirm slower
 READY_POSES = ("point", "volume", "two_fingers")  # index finger up: the user means to aim, so a pinch may start
 
 
@@ -75,8 +75,7 @@ _SCROLL_DEAD = 0.015  # frame height around the start point that does not scroll
 _SCROLL_RATE = 250  # clicks per second for each frame height past the dead zone
 _MOVE_DEAD = 0.002  # per-frame hand delta (mouse_area units) treated as tremor
 _SPEED_REF = 0.5  # area units/s that map 1:1; slower is finer (down to 0.6x), faster is coarser (up to 3x)
-_RIGHT_HOLD = 0.4  # s of a still index-only pose for a right click (user's pick, 2026-12-11)
-_RIGHT_STILL = 0.02  # image units the knuckle may wander and still count as still
+_SWALLOW = 1.0  # s after a right click in which a pinch start is ignored
 
 
 class OneEuro:
@@ -127,9 +126,9 @@ class MouseFSM:
     def _clear(self):
         self.pinching = self.drag = self.mid_fired = False
         self.prev_t = 0.0
-        self.pinch_t = self.mid_t = self.mid_at = self.two_t = self.scroll_y = None
+        self.pinch_t = self.mid_t = self.two_t = self.scroll_y = None
         self.scroll_t, self.scroll_acc = None, 0.0
-        self.cool_until = 0.0
+        self.cool_until = self.swallow_until = 0.0
         self.click_t, self.click_at = None, None
         self.ready_t = -1e9
         self.prev = None  # last filtered hand position; None = re-anchor without moving the cursor
@@ -137,9 +136,8 @@ class MouseFSM:
         self.fy.reset()
 
     def update(self, pose, lm, t):
-        relaxed = pose == "two_fingers" and lm is not None and thumb_out(lm)
-        if relaxed:
-            pose = "point"  # thumb out with two fingers is a relaxed move pose: no scroll, no right click
+        if pose == "two_fingers" and lm is not None and thumb_out(lm):
+            pose = "point"  # thumb out with two fingers is a relaxed move pose, scroll needs the thumb tucked
         acts, s = [], self.s
         if lm is None or pose is None:
             if self.drag:
@@ -159,8 +157,6 @@ class MouseFSM:
                 self.click_t, self.click_at = t, self.cur
             self.pinching = self.drag = False
             self.cool_until = t + s.command_cooldown
-        if pose == "open_palm":
-            self.mid_t, self.mid_fired = None, False  # the pause returns early, so restart the right-click hold here
         if self.paused:
             if pose == "open_palm":
                 return acts
@@ -174,25 +170,23 @@ class MouseFSM:
             return acts + [Paused(True)]
         if pose in READY_POSES:
             self.ready_t = t
-        if not self.pinching and pose == "pinch_index" and t >= self.cool_until \
+        if not self.pinching and pose == "pinch_index" and t >= self.cool_until and t >= self.swallow_until \
                 and t - self.ready_t <= s.arm_window and tip_distance(lm, 4, 8) <= s.pinch_release:
             self.pinching, self.pinch_t = True, t
         if self.pinching and not self.drag and t - self.pinch_t >= s.drag_after:
             self.drag = True
             acts.append(DragStart())
-        # right click: index alone up and the hand held still; a pinch started before that is a left click
-        if pose == "point" and not relaxed and not self.pinching:
-            at = (float(lm[5, 0]), float(lm[5, 1]))
-            if self.mid_t is None or math.dist(at, self.mid_at) > _RIGHT_STILL:
-                self.mid_t, self.mid_at = t, at
-            elif not self.mid_fired and t - self.mid_t >= _RIGHT_HOLD and t >= self.cool_until:
+        if pose == "pinch_middle" and not self.pinching:
+            self.mid_t = t if self.mid_t is None else self.mid_t
+            if not self.mid_fired and t - self.mid_t >= s.command_hold and t >= self.cool_until:
                 self.mid_fired = True
                 self.cool_until = t + s.command_cooldown
+                self.swallow_until = t + _SWALLOW
                 acts.append(RightClick())
         else:
             self.mid_t, self.mid_fired = None, False
         # Heisenberg effect: the pinch itself moves the hand, so freeze the cursor until it is a drag
-        frozen = (self.pinching and not self.drag) or pose == "two_fingers"
+        frozen = (self.pinching and not self.drag) or pose in ("pinch_middle", "two_fingers")
         if frozen:
             self.prev = None  # keep the cursor where it is (a drag must not jump), restart the deltas
         else:
