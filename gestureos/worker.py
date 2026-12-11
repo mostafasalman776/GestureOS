@@ -102,6 +102,11 @@ class Worker(QThread):
         if self._collect:
             self._collect["stop"] = True
 
+    def collect_cancel(self):
+        # stop and throw the samples away
+        if self._collect:
+            self._collect["cancel"] = self._collect["stop"] = True
+
     def stop(self):
         self._alive = False
         self._retry.set()
@@ -126,7 +131,7 @@ class Worker(QThread):
 
     def _finish_collect(self):
         c, self._collect = self._collect, None
-        if c["rows"]:
+        if c["rows"] and not c.get("cancel"):
             dataset.append(c["path"], c["participant"], c["hand"], c["pose"], c["rows"])
         self.recorded.emit(len(c["rows"]), c["n"], True)
 

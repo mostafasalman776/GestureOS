@@ -390,3 +390,10 @@ def test_two_fingers_with_thumb_out_moves_instead_of_scrolling():
         acts += f.update("two_fingers", lm2, k * 0.1)
     assert not [a for a in acts if isinstance(a, Scroll)]
     assert len({(a.x, a.y) for a in acts if isinstance(a, Move)}) > 1
+
+
+def test_setup_steps_cover_every_pose_with_a_drawing():
+    from gestureos.poses import POSES
+    from gestureos.ui.pose_art import ART
+    from gestureos.ui.setup import STEPS
+    assert {p for p, *_ in STEPS} == set(POSES) == set(ART)

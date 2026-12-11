@@ -12,7 +12,9 @@ class CollectPage(QWidget):
         super().__init__()
         self.win = win
         self.last_run = 0
-        self.header = Header("Collect data", "")
+        again = QPushButton("Redo setup")
+        again.clicked.connect(win.begin_setup)
+        self.header = Header("Collect data", "", again)
         self.view = CameraView()
         self.view.button_clicked.connect(win.worker.retry)
         self.progress = Bar(T.ERR, 4)

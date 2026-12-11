@@ -19,6 +19,7 @@ gestureos/
   controller.py             pyautogui + pycaw, applies Actions                 (runtime)
   worker.py                 QThread camera loop                                (runtime)
   ui/                       PySide6 window, pages, theme                       (runtime)
+  ui/setup.py               first-run wizard (data/setup_done marks it done)   (runtime)
 tests/                      pytest, core only (no camera, no OS calls)
 data/landmarks.csv          collected samples
 models/pose_model.joblib    trained model in use
@@ -102,3 +103,7 @@ Also "Rules only" baseline on the same data: the first 63 features are normalize
 - controller.py: `OSController.apply(action)`. Screen size from pyautogui. `pyautogui.PAUSE = 0`. Volume and mute through pycaw `IAudioEndpointVolume` (`SetMasterVolumeLevelScalar`, `GetMute/SetMute`).
 - worker.py: QThread. Capture, flip if mirror, track, route hands (mouse_hand -> MouseFSM, other -> VolumeFSM), classify (PoseModel if models/pose_model.joblib exists else rules), debounce, apply actions only when control is on and not collecting. Signals: frame (QImage with skeleton drawn in finger colors), status dict (fps, latency ms, per-hand pose + conf, last action, volume level, paused), samples recorded. Collect mode: append extract(lm) of the chosen hand with the chosen pose until N samples.
 - ui: sidebar (Live, Collect data, Train and evaluate, Settings, shortcut keycaps), pages as in the design, empty/error states (no camera, no hand, paused, no data). Shortcuts: Space pause, L landmarks, H swap hands.
+
+## First-run setup
+
+When data/setup_done is missing the window opens SetupPage instead of the sidebar app, with control off. It walks ui.setup.STEPS (every pose, right hand, plus volume and fist on the left), each with the ui.pose_art drawing: a 3 s count, then worker.collect_start(pose, hand, 150, 'user-<date-time>'). 'Redo this pose' calls worker.collect_cancel, which drops the run. After the last pose it runs TrainJob on all of data/landmarks.csv, keeps the model with the best macro F1 (the rules win means no model file), writes data/setup_done and turns control on when the user presses Start. Collect data has a Redo setup button.{nl}

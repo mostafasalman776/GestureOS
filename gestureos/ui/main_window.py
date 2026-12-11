@@ -13,6 +13,7 @@ from .alert import Alert
 from .collect import CollectPage
 from .live import LivePage
 from .settings_page import SettingsPage
+from .setup import SetupPage
 from .train import TrainPage
 from .widgets import label
 
@@ -54,13 +55,18 @@ class MainWindow(QMainWindow):
         lay.setSpacing(0)
         lay.addWidget(self._sidebar())
         lay.addWidget(self.stack, 1)
-        self.setCentralWidget(root)
+        self.setup = SetupPage(self)
+        self.setup.finished.connect(self.end_setup)
+        self.top = QStackedWidget()
+        self.top.addWidget(root)
+        self.top.addWidget(self.setup)
+        self.setCentralWidget(self.top)
 
         w = self.worker
         w.frame.connect(self._on_frame)
         w.status.connect(self._on_status)
         w.error.connect(self._on_error)
-        w.recorded.connect(self.pages[1].on_recorded)
+        w.recorded.connect(lambda *a: self._page().on_recorded(*a) if hasattr(self._page(), 'on_recorded') else None)
         w.action_logged.connect(self.pages[0].on_log)
         w.action_logged.connect(self._on_action)
         self.alert, self._hand_t, self._hand_warned = Alert(), None, False
@@ -71,6 +77,22 @@ class MainWindow(QMainWindow):
         elif paths.MODEL.exists():
             self.model_name = "trained model"
         self._refresh_foot()
+        self.goto(0)
+        if not paths.SETUP_DONE.exists():
+            self.begin_setup()
+
+    def _page(self):
+        return self.setup if self.top.currentIndex() == 1 else self.stack.currentWidget()
+
+    def begin_setup(self):
+        # control stays off until the wizard is done, so the hand only records
+        self.worker.control_on = False
+        self.top.setCurrentIndex(1)
+        self.setup.begin()
+
+    def end_setup(self):
+        self.top.setCurrentIndex(0)
+        self.worker.control_on = True
         self.goto(0)
 
     def _sidebar(self):
@@ -138,7 +160,7 @@ class MainWindow(QMainWindow):
             self.pages[3].load_values()
 
     def _on_frame(self, img):
-        page = self.stack.currentWidget()
+        page = self._page()
         if hasattr(page, "on_frame"):
             page.on_frame(img)
 
@@ -150,7 +172,7 @@ class MainWindow(QMainWindow):
         elif self.model_name == "rules only":
             self.model_name = "trained model"
         self._refresh_foot()
-        page = self.stack.currentWidget()
+        page = self._page()
         if hasattr(page, "on_status"):
             page.on_status(st)
 
@@ -171,10 +193,12 @@ class MainWindow(QMainWindow):
             self.alert.show_message(name, warn=name == "Muted")
 
     def _on_error(self, msg):
-        for p in self.pages[:2]:
+        for p in self.pages[:2] + [self.setup]:
             p.on_error(msg)
 
     def toggle_control(self):
+        if self.top.currentIndex() == 1:
+            return
         self.worker.control_on = not self.worker.control_on
 
     def toggle_landmarks(self):
