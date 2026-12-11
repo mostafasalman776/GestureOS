@@ -230,7 +230,8 @@ class Worker(QThread):
                                 self.action_logged.emit(name)
                 c = self._collect
                 if c:
-                    h = by.get(c["hand"])
+                    # MediaPipe flips the left/right label on side views (seen on pinches), so a lone hand counts
+                    h = by.get(c["hand"]) or (hands[0] if len(hands) == 1 else None)
                     if h is not None:
                         c["rows"].append(features.extract(h.lm))
                     done = len(c["rows"]) >= c["n"] or c["stop"]

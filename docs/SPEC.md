@@ -46,7 +46,7 @@ class Settings:
     command_cooldown: float = 0.35     # s without new discrete commands after a click or drag end
     drag_after: float = 0.4            # s
     double_click_window: float = 0.4   # s
-    mouse_area: tuple = (0.30, 0.20, 0.90, 0.80)   # x0, y0, x1, y1 in frame coords
+    mouse_area: tuple = (0.45, 0.25, 0.85, 0.65)   # x0, y0, x1, y1 in frame coords
     volume_closed: float = 0.15
     volume_open: float = 1.10
     mute_hold: float = 1.0             # s
