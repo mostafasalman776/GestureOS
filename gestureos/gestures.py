@@ -2,6 +2,7 @@ import math
 from dataclasses import dataclass
 
 from .features import bend_angles, tip_distance
+from .poses import thumb_out
 
 
 @dataclass(frozen=True)
@@ -123,6 +124,8 @@ class MouseFSM:
         self.fy.reset()
 
     def update(self, pose, lm, t):
+        if pose == "two_fingers" and lm is not None and thumb_out(lm):
+            pose = "point"  # thumb out with two fingers is a relaxed move pose, scroll needs the thumb tucked
         acts, s = [], self.s
         if lm is None or pose is None:
             if self.drag:

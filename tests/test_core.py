@@ -374,3 +374,19 @@ def test_volume_holds_steady_and_rolls_back_on_exit():
         f.update("volume", vol(0.6 - 0.08 * k), t + k / 30)
     assert f.sent < level
     assert sets(f.update("fist", make_hand("fist"), t + 0.5)) == [level]
+
+
+def test_two_fingers_with_thumb_out_moves_instead_of_scrolling():
+    from gestureos.poses import thumb_out
+    lm = make_hand("two_fingers")
+    lm[4] = lm[2] + (lm[2] - lm[1]) * 5  # thumb straight out, away from the palm
+    lm[3] = (lm[2] + lm[4]) / 2
+    assert thumb_out(lm)
+    lm[:, :2] = lm[:, :2] * 0.1 + (0.65, 0.5)  # place it inside the mouse area
+    f = MouseFSM(S)
+    acts = []
+    for k in range(10):
+        lm2 = lm.copy(); lm2[:, 1] -= 0.01 * k
+        acts += f.update("two_fingers", lm2, k * 0.1)
+    assert not [a for a in acts if isinstance(a, Scroll)]
+    assert len({(a.x, a.y) for a in acts if isinstance(a, Move)}) > 1

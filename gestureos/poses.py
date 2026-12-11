@@ -4,10 +4,15 @@ POSES = ["point", "pinch_index", "pinch_middle", "two_fingers", "open_palm", "fi
 _STRAIGHT = 2.3  # rad (~130 degrees); above this a finger counts as extended
 
 
+def thumb_out(lm) -> bool:
+    # the IP angle alone is too easy to fool, so the thumb also has to point away from the palm
+    return bool(bend_angles(lm)[0] > _STRAIGHT and tip_distance(lm, 4, 5) > 0.6)
+
+
 def rules_classify(lm, settings):
     ang = bend_angles(lm)
     # thumb also has to point away from the palm, its IP angle alone is too easy to fool
-    thumb = ang[0] > _STRAIGHT and tip_distance(lm, 4, 5) > 0.6
+    thumb = thumb_out(lm)
     up = tuple(bool(a > _STRAIGHT) for a in ang[1:])
     if any(up):  # a fist also brings thumb and index tips close, so pinches need a finger up
         if tip_distance(lm, 4, 8) < settings.pinch_distance:

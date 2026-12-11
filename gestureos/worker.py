@@ -210,7 +210,9 @@ class Worker(QThread):
                         r.streak = r.streak + 1 if pose == r.last else 1
                         r.last = pose
                         stable = r.deb.update(pose)
-                        acts = r.fsm.update(stable, hand.lm, now)
+                        # open palm on the mouse hand pauses both hands
+                        frozen = role == "volume" and roles["mouse"].fsm.paused
+                        acts = r.fsm.update(None if frozen else stable, hand.lm, now)
                         info[role] = dict(pose=pose, conf=float(pc), streak=min(r.streak, r.deb.n_command if pose in COMMAND_POSES else r.n), n=r.deb.n_command if pose in COMMAND_POSES else r.n)
                         if _LOG:  # GESTUREOS_LOG=path: per-frame trace for tuning gestures on real hands
                             _LOG.write(json.dumps(dict(t=round(now, 3), role=role, pose=pose, stable=stable, conf=round(float(pc), 2),
