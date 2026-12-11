@@ -58,7 +58,8 @@ class Debouncer:
 
 
 _BETA = 0.5  # coords are 0..1, so beta must be far larger than the usual pixel-space 0.007-0.02
-_SCROLL_STEP = 0.03  # frame height per scroll click
+_SCROLL_DEAD = 0.03  # frame height around the start point that does not scroll
+_SCROLL_RATE = 150  # clicks per second for each frame height past the dead zone
 
 
 class OneEuro:
@@ -97,6 +98,7 @@ class MouseFSM:
     def _clear(self):
         self.pinching = self.drag = self.mid_fired = False
         self.pinch_t = self.mid_t = self.two_t = self.scroll_y = None
+        self.scroll_t, self.scroll_acc = None, 0.0
         self.cool_until = 0.0
 
     def update(self, pose, lm, t):
@@ -134,7 +136,7 @@ class MouseFSM:
         else:
             self.mid_t, self.mid_fired = None, False
         # Heisenberg effect: the pinch itself moves the hand, so freeze the cursor until it is a drag
-        frozen = (self.pinching and not self.drag) or pose == "pinch_middle"
+        frozen = (self.pinching and not self.drag) or pose in ("pinch_middle", "two_fingers")
         if not frozen:
             x0, y0, x1, y1 = s.mouse_area
             rx = min(max((lm[5, 0] - x0) / (x1 - x0), 0), 1)
@@ -144,12 +146,19 @@ class MouseFSM:
         if pose == "two_fingers" and not self.pinching:
             self.two_t = t if self.two_t is None else self.two_t
             if t - self.two_t >= s.command_hold and t >= self.cool_until:
+                # joystick: the hand's offset from where scrolling started sets a speed that keeps going
                 y = lm[5, 1]
                 if self.scroll_y is None:
-                    self.scroll_y = y
-                clicks = int((self.scroll_y - y) / _SCROLL_STEP)
+                    self.scroll_y, self.scroll_t, self.scroll_acc = y, t, 0.0
+                off = self.scroll_y - y
+                speed = max(abs(off) - _SCROLL_DEAD, 0) * _SCROLL_RATE * (1 if off > 0 else -1)
+                if speed * self.scroll_acc <= 0:
+                    self.scroll_acc = 0.0  # direction changed or back in the dead zone: drop the leftover
+                self.scroll_acc += speed * (t - self.scroll_t)
+                self.scroll_t = t
+                clicks = int(self.scroll_acc)
                 if clicks:
-                    self.scroll_y -= clicks * _SCROLL_STEP
+                    self.scroll_acc -= clicks
                     acts.append(Scroll(clicks))
         else:
             self.two_t = self.scroll_y = None

@@ -134,17 +134,21 @@ def test_move_maps_area():
     assert (m.x, m.y) == (1.0, 0.0)
 
 
-def test_scroll_sign():
+def test_scroll_keeps_going_and_cursor_holds():
     f = MouseFSM(S)
     lm = make_hand("two_fingers")
     lm[5, :2] = (0.7, 0.5)
+    sc = lambda acts: sum(a.clicks for a in acts if isinstance(a, Scroll))
     f.update("two_fingers", lm, 0)
-    assert not [a for a in f.update("two_fingers", lm, 0.1) if isinstance(a, Scroll)]
-    f.update("two_fingers", lm, 0.2)  # held command_hold: reference set here
-    lm[5, 1] = 0.4  # hand moves up
-    assert Scroll(3) in f.update("two_fingers", lm, 0.3)
-    lm[5, 1] = 0.52
-    assert Scroll(-3) in f.update("two_fingers", lm, 0.4)
+    f.update("two_fingers", lm, 0.2)  # held command_hold: start point set here
+    assert not [a for a in f.update("two_fingers", lm, 0.3) if isinstance(a, Move)]
+    assert sc(f.update("two_fingers", lm, 0.4)) == 0  # inside the dead zone
+    lm[5, 1] = 0.4  # hand up and held still: scrolls up on every frame
+    ups = [sc(f.update("two_fingers", lm, 0.4 + k * 0.1)) for k in range(1, 4)]
+    assert all(u > 0 for u in ups)
+    lm[5, 1] = 0.6
+    assert sc(f.update("two_fingers", lm, 0.8)) < 0
+    assert sc(f.update("point", lm, 0.9)) == 0
 
 
 def vol(d):
