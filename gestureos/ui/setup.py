@@ -14,7 +14,6 @@ SAMPLES = 150  # about 5 s per pose at 30 fps
 STEPS = [  # pose, hand, title, how to do it
     ("point", "Right", "Point", "Raise your index finger. The other fingers stay closed."),
     ("pinch_index", "Right", "Pinch index", "Raise your index, then touch it with your thumb."),
-    ("pinch_middle", "Right", "Pinch middle", "Touch your thumb to your middle finger. Keep the index up."),
     ("two_fingers", "Right", "Two fingers", "Index and middle up together, thumb tucked in."),
     ("open_palm", "Right", "Open palm", "Open your whole hand, fingers spread."),
     ("fist", "Right", "Fist", "Close your hand into a fist."),

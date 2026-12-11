@@ -56,10 +56,10 @@ def test_click_and_right_click():
     assert not nomove(f.update("pinch_index", lm, 0.0))
     assert not nomove(f.update("pinch_index", lm, 0.2))
     assert LeftClick() in f.update("point", pt_, 0.25)
-    r = make_hand("pinch_middle")
-    assert nomove(f.update("pinch_middle", r, 1.0)) == []  # held less than command_hold
-    assert nomove(f.update("pinch_middle", r, 1.2)) == [RightClick()]
-    assert nomove(f.update("pinch_middle", r, 1.3)) == []
+    f.update("point", pt(0.7, 0.45), 0.9)  # moved: the still timer starts here
+    assert nomove(f.update("point", pt(0.7, 0.45), 1.2)) == []  # still, but not for 0.4 s yet
+    assert nomove(f.update("point", pt(0.7, 0.45), 1.35)) == [RightClick()]
+    assert nomove(f.update("point", pt(0.7, 0.45), 1.6)) == []  # once per hold
 
 
 def test_no_move_while_pinch_held_before_drag():
@@ -85,13 +85,12 @@ def test_pinch_hysteresis():
 
 def test_cooldown_after_left_click():
     f = MouseFSM(S)
-    lm, r = make_hand("pinch_index"), make_hand("pinch_middle")
-    f.update("point", make_hand("point"), -0.1)
+    lm, p = make_hand("pinch_index"), make_hand("point")
+    f.update("point", p, -0.1)
     f.update("pinch_index", lm, 0.0)
-    assert LeftClick() in f.update("point", make_hand("point"), 0.1)
-    assert nomove(f.update("pinch_middle", r, 0.2)) == []
-    assert nomove(f.update("pinch_middle", r, 0.4)) == []  # held long enough but inside cooldown
-    assert nomove(f.update("pinch_middle", r, 0.5)) == [RightClick()]
+    assert LeftClick() in f.update("point", p, 0.1)
+    assert nomove(f.update("point", p, 0.4)) == []
+    assert nomove(f.update("point", p, 0.52)) == [RightClick()]  # 0.4 s still after the click
 
 
 def test_one_euro():
@@ -253,19 +252,17 @@ def test_pinch_needs_ready_pose():
     assert LeftClick() not in f.update("point", pt(), 1.1)
 
 
-def test_pinch_after_right_click_is_swallowed():
+def test_right_click_needs_a_still_hand_and_no_thumb_out():
     f = MouseFSM(S)
-    r, lm = make_hand("pinch_middle"), make_hand("pinch_index")
-    f.update("pinch_middle", r, 0.0)
-    assert RightClick() in f.update("pinch_middle", r, 0.2)
-    f.update("point", pt(), 0.7)
-    f.update("pinch_index", lm, 0.8)
-    assert nomove(f.update("point", pt(), 0.9)) == []  # no click
-    f.update("pinch_index", lm, 1.0)
-    assert nomove(f.update("pinch_index", lm, 1.6)) == []  # no drag
-    f.update("point", pt(), 1.7)
-    f.update("pinch_index", lm, 1.8)
-    assert LeftClick() in f.update("point", pt(), 1.9)  # swallow window over
+    acts = []
+    for k in range(20):  # index up but the hand keeps moving: no right click
+        acts += f.update("point", pt(0.6 + 0.01 * k, 0.45), k / 30)
+    assert RightClick() not in acts
+    relaxed = make_hand("two_fingers")
+    relaxed[4] = relaxed[2] + (relaxed[2] - relaxed[1]) * 5
+    relaxed[3] = (relaxed[2] + relaxed[4]) / 2
+    g = MouseFSM(S)
+    assert not [a for k in range(20) for a in g.update("two_fingers", relaxed, k / 20) if a == RightClick()]
 
 
 def run_path(xs, dt):
@@ -397,7 +394,9 @@ def test_setup_steps_cover_every_pose_with_a_drawing():
     from gestureos.poses import POSES
     from gestureos.ui.pose_art import ART
     from gestureos.ui.setup import STEPS
-    assert {p for p, *_ in STEPS} == set(POSES) == set(ART)
+    # pinch_middle stays a class (so that hand shape is not read as a left click) but is no longer recorded
+    assert {p for p, *_ in STEPS} == set(POSES) - {"pinch_middle"}
+    assert set(POSES) == set(ART)
 
 
 def test_cursor_carries_on_when_the_hand_comes_back():
