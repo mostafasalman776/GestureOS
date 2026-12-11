@@ -9,7 +9,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen
 
 from . import dataset, features, model as pose_model, paths
 from .controller import OSController
-from .gestures import (COMMAND_POSES, DoubleClick, DragEnd, DragStart, Debouncer, LeftClick, MouseFSM, Paused, RightClick,
+from .gestures import (COMMAND_POSES, DoubleClick, DragEnd, DragStart, Debouncer, LeftClick, MouseFSM, Paused, frame_edge, RightClick,
                        SetVolume, ToggleMute, VolumeFSM)
 from .poses import rules_classify
 import json, os
@@ -220,7 +220,7 @@ class Worker(QThread):
                         # open palm on the mouse hand pauses both hands
                         frozen = role == "volume" and roles["mouse"].fsm.paused
                         acts = r.fsm.update(None if frozen else stable, hand.lm, now)
-                        info[role] = dict(pose=pose, conf=float(pc), streak=min(r.streak, r.deb.n_command if pose in COMMAND_POSES else r.n), n=r.deb.n_command if pose in COMMAND_POSES else r.n)
+                        info[role] = dict(pose=pose, conf=float(pc), edge=frame_edge(hand.lm), streak=min(r.streak, r.deb.n_command if pose in COMMAND_POSES else r.n), n=r.deb.n_command if pose in COMMAND_POSES else r.n)
                         if _LOG:  # GESTUREOS_LOG=path: per-frame trace for tuning gestures on real hands
                             _LOG.write(json.dumps(dict(t=round(now, 3), role=role, pose=pose, stable=stable, conf=round(float(pc), 2),
                                 d8=round(features.tip_distance(hand.lm, 4, 8), 3), d12=round(features.tip_distance(hand.lm, 4, 12), 3),

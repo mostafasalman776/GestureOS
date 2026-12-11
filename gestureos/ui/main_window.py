@@ -69,7 +69,7 @@ class MainWindow(QMainWindow):
         w.recorded.connect(lambda *a: self._page().on_recorded(*a) if hasattr(self._page(), 'on_recorded') else None)
         w.action_logged.connect(self.pages[0].on_log)
         w.action_logged.connect(self._on_action)
-        self.alert, self._hand_t, self._hand_warned = Alert(), None, False
+        self.alert, self._hand_t, self._hand_warned, self._edge = Alert(), None, False, None
         for key, fn in (("Space", self.toggle_control), ("L", self.toggle_landmarks), ("H", self.swap_hands)):
             QShortcut(QKeySequence(key), self, activated=fn)
         if paths.MODEL_NAME.exists() and paths.MODEL.exists():
@@ -179,6 +179,10 @@ class MainWindow(QMainWindow):
     def _watch_hand(self, st, lost_after=1.0):
         # warn once when the mouse hand has been out of the camera for a second while control is on
         now = time.monotonic()
+        edge = st["mouse"]["edge"] if st["mouse"] and st["control_on"] and not st["collecting"] else None
+        if edge and edge != self._edge:
+            self.alert.show_message(f"Hand near the {edge} edge of the camera", warn=True, ms=1500)
+        self._edge = edge
         if st["mouse"] is not None:
             if self._hand_warned:
                 self.alert.show_message("Hand is back", ms=1200)

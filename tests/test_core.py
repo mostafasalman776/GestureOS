@@ -326,13 +326,14 @@ def test_drop_hand_on_face():
     assert drop_faces([h], [(0.0, 0.0, 0.2, 0.3)]) == [h]
 
 
-def test_hand_at_area_edge_puts_cursor_at_screen_edge():
-    f = MouseFSM(S)
-    f.update("point", pt(0.65, 0.45), 0)
-    x0, y0, x1, y1 = S.mouse_area
-    for k in range(1, 40):  # slow drift to past the right edge: relative gain alone would fall short
-        m = f.update("point", pt(0.65 + k * 0.006, 0.45), k / 30)[-1]
-    assert m.x == 1.0
+def test_frame_edge_names_the_side_the_hand_touches():
+    from gestureos.gestures import frame_edge
+    lm = make_hand("point")
+    lm[:, :2] = lm[:, :2] * 0.1 + 0.5
+    assert frame_edge(lm) is None
+    for shift, side in (((-0.49, 0), "left"), ((0.42, 0), "right"), ((0, -0.3), "top"), ((0, 0.49), "bottom")):
+        m = lm.copy(); m[:, :2] += shift
+        assert frame_edge(m) == side, side
 
 
 def test_no_scroll_while_fingers_fold():

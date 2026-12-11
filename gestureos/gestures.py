@@ -104,6 +104,16 @@ class OneEuro:
         return self.x
 
 
+def frame_edge(lm, margin=0.03):
+    """Which camera frame edge the hand is touching ('left', 'right', 'top', 'bottom') or None."""
+    x, y = lm[:, 0], lm[:, 1]
+    for name, hit in (("left", x.min() < margin), ("right", x.max() > 1 - margin),
+                      ("top", y.min() < margin), ("bottom", y.max() > 1 - margin)):
+        if hit:
+            return name
+    return None
+
+
 class MouseFSM:
     def __init__(self, settings):
         self.s = settings
@@ -200,10 +210,6 @@ class MouseFSM:
                     h = self.prev  # keep the anchor so a slow steady move adds up instead of being eaten as tremor
             if h is not self.prev:
                 self.prev, self.prev_t = h, t
-            # relative motion drifts; when the hand reaches an edge of the area the cursor goes to that screen edge
-            # (not on the frame the hand comes back: re-centring the hand must not move the cursor)
-            if anchored:
-                self.cur = tuple(r if r in (0, 1) else c for r, c in zip((rx, ry), self.cur))
             acts.append(Move(*self.cur))
         if pose == "two_fingers" and not self.pinching:
             self.two_t = t if self.two_t is None else self.two_t
