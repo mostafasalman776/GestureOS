@@ -208,15 +208,16 @@ class MouseFSM:
             self.prev = None  # keep the cursor where it is (a drag must not jump), restart the deltas
         else:
             x0, y0, x1, y1 = s.mouse_area
-            rx = min(max((lm[5, 0] - x0) / (x1 - x0), 0), 1)
-            ry = min(max((lm[5, 1] - y0) / (y1 - y0), 0), 1)
+            # not clamped to the area: the pointer is relative, so the hand keeps moving it anywhere in the frame
+            rx = (lm[5, 0] - x0) / (x1 - x0)
+            ry = (lm[5, 1] - y0) / (y1 - y0)
             mc = 0.5 + (1 - s.smoothing) * 2.5
             h = (self.fx(rx, t, mc, _BETA), self.fy(ry, t, mc, _BETA))
             anchored = self.prev is not None
             if not anchored and self.where is not None:
                 self.cur = self.where()  # carry on from the real cursor, even if the touchpad moved it
             if self.cur is None:
-                self.cur = h  # very first frame: absolute position
+                self.cur = tuple(min(max(c, 0.0), 1.0) for c in h)  # very first frame: absolute position
             elif anchored and t > self.prev_t:
                 dx, dy = h[0] - self.prev[0], h[1] - self.prev[1]
                 d = math.hypot(dx, dy)

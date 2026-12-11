@@ -478,3 +478,14 @@ def test_cursor_goes_back_when_the_thumb_drags_it_into_a_pinch():
     pin = pin - pin[5] + pt(0.66, 0.45)[5]
     acts = f.update("pinch_index", pin, 0.5 + 6 / 30)
     assert f.cur == rest and Move(*rest) in acts
+
+
+def test_cursor_keeps_moving_below_the_mouse_area():
+    f = MouseFSM(S)
+    y1 = S.mouse_area[3]
+    for k in range(10):
+        f.update("fist", pt(0.6, y1 - 0.02 + 0.004 * k), k / 30)  # crosses the bottom of the area
+    below = f.cur[1]
+    for k in range(10, 15):
+        f.update("fist", pt(0.6, y1 - 0.02 + 0.004 * k), k / 30)
+    assert f.cur[1] > below
