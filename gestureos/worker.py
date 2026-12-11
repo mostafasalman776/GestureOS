@@ -14,7 +14,7 @@ from .gestures import (COMMAND_POSES, DoubleClick, DragEnd, DragStart, Debouncer
 from .letters import ACTIONS as LETTER_ACTIONS
 from .poses import rules_classify
 import json, os
-_LOG = open(os.environ["GESTUREOS_LOG"], "w") if os.environ.get("GESTUREOS_LOG") else None
+_LOG = open(os.environ["GESTUREOS_LOG"], "w", buffering=1, encoding="utf-8") if os.environ.get("GESTUREOS_LOG") else None
 from .tracker import HandTracker
 
 THUMB, INDEX, MIDDLE, RING, PINKY, PALM = "#f5b84a", "#5fc7f0", "#a78bfa", "#6ee7a8", "#f472b6", "#5f5e5a"
