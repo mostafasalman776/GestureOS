@@ -43,7 +43,7 @@ class Settings:
     pinch_distance: float = 0.25       # tip distance / palm size that counts as touching (rules)
     drag_after: float = 0.4            # s
     double_click_window: float = 0.4   # s
-    mouse_area: tuple = (0.55, 0.25, 0.95, 0.80)   # x0, y0, x1, y1 in frame coords
+    mouse_area: tuple = (0.30, 0.20, 0.90, 0.80)   # x0, y0, x1, y1 in frame coords
     volume_closed: float = 0.15
     volume_open: float = 1.10
     mute_hold: float = 1.0             # s
@@ -68,11 +68,11 @@ Actions (frozen dataclasses): `Move(x, y)` (0..1 screen fraction), `LeftClick()`
 
 `MouseFSM(settings)`: `.update(pose: str | None, lm | None, t: float) -> list[Action]`. `pose` is already debounced; `lm None` = hand lost.
 - Cursor anchor is landmark 5 (index MCP), not the tip, so the cursor does not jump when fingers fold. Map anchor through `mouse_area` to 0..1 (clamped), smooth with EMA, emit `Move` on point, pinch_index (incl. drag) and two_fingers.
-- point: move.
+- Any pose except open_palm moves the cursor (user asked for free finger shape, 2026-12-11).
 - pinch_index: entering starts a timer. Held >= drag_after -> DragStart once. Leaving pinch: if dragging -> DragEnd, else LeftClick. Two LeftClicks inside double_click_window make an OS double click on their own, no separate action.
 - pinch_middle: RightClick once per entry.
 - two_fingers: Scroll from vertical anchor movement, 1 click per 0.03 of frame height, up = positive.
-- open_palm: Paused(True) once, no moves until point arrives, then Paused(False).
+- open_palm: Paused(True) once, no moves until any other pose arrives, then Paused(False).
 - hand lost or none: no actions; an active drag ends with DragEnd.
 
 `VolumeFSM(settings)`: `.update(pose, lm, t) -> list[Action]`.
