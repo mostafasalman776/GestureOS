@@ -40,7 +40,6 @@ class Settings:
     detection_confidence: float = 0.7
     stable_frames: int = 2
     command_frames: int = 4            # frames to confirm pinch_index, pinch_middle, two_fingers
-    pose_confidence: float = 0.8
     smoothing: float = 0.35            # cursor steadiness (1 euro filter); higher = steadier and slower
     pinch_distance: float = 0.30       # tip distance / palm size that counts as touching (rules)
     pinch_release: float = 0.40        # tip distance / palm size above which a held pinch ends
@@ -98,7 +97,7 @@ CSV columns: `participant, hand, pose, f0 .. f{FEATURE_LEN-1}`.
 ### model.py
 `compare(X, y, groups) -> dict[name, Result]` for "SVM (RBF)", "Random forest", "k-NN, k = 5": leave-one-person-out when groups has >= 2 people, else stratified 5-fold. Result: accuracy, macro_f1, predict_ms (one sample), confusion (row-normalized %, POSES order), fitted estimator (fit on all data). Small grid search for SVM C/gamma and RF n_estimators inside training folds is welcome but optional.
 Also "Rules only" baseline on the same data: the first 63 features are normalize(lm), and rules only use angles and distance ratios, so `rules_classify(X[i, :63].reshape(21, 3), settings)` works on stored rows. No fitted estimator for it.
-`save(estimator, path)`, `load(path) -> PoseModel | None`. `PoseModel.predict(lm) -> (pose, prob)` uses `extract`. If prob < settings.pose_confidence the caller falls back to rules_classify.
+`save(estimator, path)`, `load(path) -> PoseModel | None`. `PoseModel.predict(lm) -> (pose, prob)` uses `extract`. The worker uses the model's label as is, with no fallback to the rules: on a labelled real-hand recording the fallback read a relaxed hand as open palm (88%, an unwanted pause) and dropped the left fist from 98% to 68%. The rules run only when no model is saved.
 
 ### Runtime
 - tracker.py: `HandTracker(settings).process(bgr) -> list[Hand(label, lm, score)]`. Use `mediapipe.solutions.hands` if present, else Tasks `HandLandmarker` with `models/hand_landmarker.task` (download from the official https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task if missing). Verify the handedness label matches the real hand on a mirrored frame and swap if not.

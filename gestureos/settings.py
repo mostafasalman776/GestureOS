@@ -11,7 +11,6 @@ class Settings:
     detection_confidence: float = 0.7
     stable_frames: int = 2
     command_frames: int = 4  # frames to confirm pinch and two-finger poses
-    pose_confidence: float = 0.8
     smoothing: float = 0.35  # cursor steadiness (1 euro filter); higher = steadier and slower
     pinch_distance: float = 0.30  # tip distance / palm size that counts as touching (rules)
     pinch_release: float = 0.40  # tip distance / palm size above which a held pinch ends

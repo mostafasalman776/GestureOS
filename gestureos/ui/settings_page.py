@@ -19,7 +19,6 @@ GROUPS = [
     ("Safety", [
         ("stable_frames", "Stable frames", "int", (1, 15)),
         ("command_frames", "Command frames", "int", (1, 15)),
-        ("pose_confidence", "Pose confidence", "float", (0.1, 0.99, 0.05)),
     ]),
     ("Mouse", [
         ("smoothing", "Smoothing", "float", (0.0, 0.95, 0.05)),

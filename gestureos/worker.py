@@ -217,13 +217,9 @@ class Worker(QThread):
                         r.reset(s)
                         acts, info[role] = r.fsm.update(None, None, now), None
                     else:
-                        if model is not None:
-                            pose, pc = model.predict(hand.lm)
-                            if pc < s.pose_confidence:
-                                # unsure model: the geometric rules decide, so a pose it never saw well still works
-                                pose, pc = rules_classify(hand.lm, s)
-                        else:
-                            pose, pc = rules_classify(hand.lm, s)
+                        # one source of truth: the model alone. Falling back to the rules when it was unsure read a
+                        # relaxed hand as open palm (pause) and a left fist as open palm on a scripted real-hand trace.
+                        pose, pc = model.predict(hand.lm) if model is not None else rules_classify(hand.lm, s)
                         r.streak = r.streak + 1 if pose == r.last else 1
                         r.last = pose
                         stable = r.deb.update(pose)
