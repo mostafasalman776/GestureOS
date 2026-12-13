@@ -72,7 +72,7 @@ class HandTracker:
         self._sol = getattr(mp, "solutions", None)
         if self._sol is not None and hasattr(self._sol, "hands"):
             self._hands = self._sol.hands.Hands(
-                max_num_hands=2, min_detection_confidence=conf, min_tracking_confidence=0.7)
+                max_num_hands=2, min_detection_confidence=conf, min_tracking_confidence=0.5)
             self._task = None
         else:
             from mediapipe.tasks import python as mpt
@@ -80,10 +80,12 @@ class HandTracker:
             if not HAND_TASK.exists():
                 HAND_TASK.parent.mkdir(parents=True, exist_ok=True)
                 urllib.request.urlretrieve(TASK_URL, HAND_TASK)
+            # presence/tracking at 0.5 (MediaPipe default): at 0.7 a fast hand in dim light (blurred, 10 fps)
+            # was dropped for 0.2-2 s while still in view (trace 2026-12-13: 31 dropouts, hand 2.4x faster before them)
             opts = vision.HandLandmarkerOptions(
                 base_options=mpt.BaseOptions(model_asset_path=str(HAND_TASK)),
                 running_mode=vision.RunningMode.VIDEO, num_hands=2,
-                min_hand_detection_confidence=conf, min_hand_presence_confidence=0.7, min_tracking_confidence=0.7)
+                min_hand_detection_confidence=conf, min_hand_presence_confidence=0.5, min_tracking_confidence=0.5)
             self._task = vision.HandLandmarker.create_from_options(opts)
             self._hands = None
 
