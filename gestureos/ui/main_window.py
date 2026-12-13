@@ -40,7 +40,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.settings = settings
         self.model_name = "rules only"
-        self.setWindowTitle("GestureOS")
+        self.setWindowTitle("HOVR")
         self.resize(1280, 800)
         self.setMinimumSize(1100, 700)
         self.worker = Worker(settings, dry=dry)
@@ -109,7 +109,7 @@ class MainWindow(QMainWindow):
         logo = QHBoxLayout()
         logo.setContentsMargins(8, 0, 0, 0)
         logo.addWidget(Glyph())
-        logo.addWidget(label("GestureOS", 15, T.TEXT, 500))
+        logo.addWidget(label("HOVR", 15, T.TEXT, 500))
         logo.addStretch()
         l.addLayout(logo)
         l.addSpacing(20)

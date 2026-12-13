@@ -1,4 +1,4 @@
-# GestureOS build spec
+# HOVR build spec
 
 Desktop app (Python 3.12, Windows) that controls the mouse with the right hand and system volume with the left hand through the webcam. Course: Computer Vision. Deadline 2026-12-14.
 
@@ -117,7 +117,7 @@ Models compared: SVM (RBF), random forest, k-NN (k = 5), a small neural net (MLP
 - Open palm pauses only when all four fingers are also straight by shape (bend > 2.3 rad); otherwise the label counts as none. The model gave open palm for 2-3 frames while the pinky rose out of a fist, which paused the start of letters.
 - Mouse hand, checked by shape on any label (the classifier has no class for it): only the pinky straight (bend > 2.3 rad, index, middle and ring below). 3 frames up start a stroke. While drawing only the pinky counts (the ring finger lifts with it for a few frames mid-letter), and the stroke ends once the pinky has stayed folded 0.3 s. While drawing the cursor holds and clicks are off; the stroke is the pinky tip (landmark 20) in frame coords and is drawn on the camera view in the pinky colour. Not while pinching or paused; losing the hand drops the stroke.
 - A stroke shorter than 0.08 frame widths is a twitch and does nothing. Otherwise `letters.recognize` matches it: $1 recognizer (Wobbrock et al., UIST 2007) without the rotation step, since M/W and N/Z differ only by rotation. 64 resampled points, scaled to a unit box (uniform when the stroke is a line), centred, mean point distance to one-stroke templates; score = 1 - d / (0.5 * sqrt 2), accepted at >= 0.7. O has a clockwise and an anticlockwise template. B has three: stem first (up from the bottom), bumps first from the top and then up the stem, and that path backwards, since a real hand drew B in both later orders and the matcher follows stroke order.
-- Actions (`Letter(ch)`, ch None when no match): B Brave, S Spotify (spotify: URI), O File Explorer, N Notepad, all through ShellExecute (`os.startfile`); W sends WM_CLOSE and M minimizes the foreground window, never GestureOS's own. A toast names the action, or says "Letter not clear, draw it bigger".
+- Actions (`Letter(ch)`, ch None when no match): B Brave, S Spotify (spotify: URI), O File Explorer, N Notepad, all through ShellExecute (`os.startfile`); W sends WM_CLOSE and M minimizes the foreground window, never HOVR's own. A toast names the action, or says "Letter not clear, draw it bigger".
 
 - Staying paused: while paused, the open_palm label counts even without four straight fingers, and resuming needs any other pose held 0.3 s (trace 2026-12-13: a flicker of point ended the pause 8 times in 6 s).
 - Camera: `fast_camera` (default off: the driver kept the fixed exposure after the app closed and the image stayed black) fixes the exposure at -6 (about 1/64 s). With auto exposure the webcam dropped to 15 fps in dim light; fixed it gives 30 fps, with a darker image. Off asks the driver for auto exposure again.

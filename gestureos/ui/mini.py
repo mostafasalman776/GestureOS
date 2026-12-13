@@ -24,7 +24,7 @@ class MiniCamera(QWidget):
         self.setStyleSheet(f"background: {T.CARD};")
         bar = QHBoxLayout()
         bar.setContentsMargins(8, 0, 2, 0)
-        bar.addWidget(label("GestureOS", 11, T.TEXT2))
+        bar.addWidget(label("HOVR", 11, T.TEXT2))
         bar.addStretch()
         x = QPushButton("×")
         x.setFixedSize(20, 20)

@@ -15,7 +15,7 @@ APPS = {"B": "brave.exe", "S": "spotify:", "O": "explorer.exe", "N": "notepad.ex
 
 
 def _foreign_window():
-    """The foreground window, unless it is ours: a W drawn while looking at GestureOS must not close it."""
+    """The foreground window, unless it is ours: a W drawn while looking at HOVR must not close it."""
     u = ctypes.windll.user32
     hwnd, pid = u.GetForegroundWindow(), ctypes.c_ulong()
     u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))

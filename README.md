@@ -1,4 +1,4 @@
-# GestureOS
+# HOVR
 
 Control your Windows computer with your hands through a webcam. The right hand drives the mouse and the left hand sets the volume. It was built as a Computer Vision course project.
 

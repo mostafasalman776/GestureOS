@@ -1,6 +1,6 @@
 """Guided recording for tools/eval_trace.py: the window names each pose, so every frame carries its true label.
 
-Close GestureOS first (it holds the camera). Usage: python tools/record_poses.py out.jsonl [pose ...]   (poses given: only those, appended)
+Close HOVR first (it holds the camera). Usage: python tools/record_poses.py out.jsonl [pose ...]   (poses given: only those, appended)
 Each pose: 3 s to get ready (not recorded), then 10 s recorded. Esc quits early.
 """
 import json
@@ -45,8 +45,8 @@ def main(out):
                 txt = f"{hand} hand: {pose}  " + (f"REC {READY + HOLD - el:4.1f}s" if rec else f"get ready {READY - el:3.1f}")
                 cv2.rectangle(bgr, (0, 0), (bgr.shape[1], 40), (0, 0, 200) if rec else (60, 60, 60), -1)
                 cv2.putText(bgr, txt, (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
-                cv2.imshow("GestureOS pose recording", bgr)
-                cv2.setWindowProperty("GestureOS pose recording", cv2.WND_PROP_TOPMOST, 1)  # it opened behind other windows
+                cv2.imshow("HOVR pose recording", bgr)
+                cv2.setWindowProperty("HOVR pose recording", cv2.WND_PROP_TOPMOST, 1)  # it opened behind other windows
                 if cv2.waitKey(1) == 27:
                     return
     cap.release()
