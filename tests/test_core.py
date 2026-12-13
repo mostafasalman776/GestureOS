@@ -69,7 +69,8 @@ def test_no_move_while_pinch_held_before_drag():
     assert any(isinstance(a, Move) for a in f.update("point", pt(), 0.0))
     assert f.update("pinch_index", lm, 0.1) == []
     assert f.update("pinch_index", lm, 0.3) == []
-    acts = f.update("pinch_index", lm, 0.6)
+    assert f.update("pinch_index", lm, 0.6) == []  # a 0.6 s pinch is still a click, not a drag
+    acts = f.update("pinch_index", lm, 0.9)
     assert acts[0] == DragStart() and isinstance(acts[1], Move)
 
 
@@ -113,14 +114,14 @@ def test_drag_and_hand_lost():
     lm, pt_ = make_hand("pinch_index"), make_hand("point")
     f.update("point", pt_, -0.1)
     f.update("pinch_index", lm, 0.0)
-    assert DragStart() in f.update("pinch_index", lm, 0.5)
-    assert DragStart() not in f.update("pinch_index", lm, 0.6)
-    assert DragEnd() in f.update("point", pt_, 0.7)
-    assert LeftClick() not in f.update("point", pt_, 0.8)
-    f.update("pinch_index", lm, 1.2)
-    f.update("pinch_index", lm, 1.7)
-    assert f.update("pinch_index", None, 1.8) == [DragEnd()]
-    assert f.update(None, None, 1.9) == []
+    assert DragStart() in f.update("pinch_index", lm, 0.9)
+    assert DragStart() not in f.update("pinch_index", lm, 1.0)
+    assert DragEnd() in f.update("point", pt_, 1.1)
+    assert LeftClick() not in f.update("point", pt_, 1.2)
+    f.update("pinch_index", lm, 1.6)
+    f.update("pinch_index", lm, 2.5)
+    assert f.update("pinch_index", None, 2.6) == [DragEnd()]
+    assert f.update(None, None, 2.7) == []
 
 
 def test_pause_resume():

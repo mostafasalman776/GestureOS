@@ -19,7 +19,7 @@ class Settings:
     command_cooldown: float = 0.35  # s without new discrete commands after a click or drag end
     arm_window: float = 0.5  # s a pinch may start after an index-up pose
     pointer_speed: float = 1.0  # cursor gain; doubled while the index is up
-    drag_after: float = 0.4  # s
+    drag_after: float = 0.8  # s; at 0.4 a normal 0.5-0.7 s pinch became a drag (trace 2026-12-13: 21 drags, most meant as clicks)
     double_click_window: float = 1.0  # s between two pinch clicks that make a double click
     mouse_area: tuple = (0.45, 0.25, 0.85, 0.65)  # x0, y0, x1, y1 in frame coords
     volume_closed: float = 0.15
