@@ -53,13 +53,14 @@ class LivePage(QWidget):
         body = QHBoxLayout()
         body.setSpacing(20)
         body.addWidget(self.view, 1)
-        self.view.box_height.connect(lambda h: right.setMaximumHeight(max(h, 440)))
+        self.view.box_height.connect(lambda h: right.setFixedHeight(max(h, right.minimumSizeHint().height())))
         body.addWidget(right, 0, Qt.AlignTop)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(32, 28, 32, 28)
         lay.setSpacing(20)
         lay.addWidget(self.header)
         lay.addLayout(body, 1)
+        lay.addStretch()  # the picture stops at 4:3; spare height goes below it, not around the header
         self.refresh_titles()
 
     def refresh_titles(self):

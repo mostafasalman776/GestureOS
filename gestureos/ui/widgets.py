@@ -35,6 +35,7 @@ def card(title=None) -> tuple[QFrame, QVBoxLayout]:
 class Header(QWidget):
     def __init__(self, title, suffix="", right: QWidget | None = None):
         super().__init__()
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         self.title = QLabel()
