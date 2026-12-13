@@ -621,3 +621,24 @@ def test_a_hand_that_left_the_frame_is_not_followed():
     edge = make_hand("fist") * 0.2 + (0.86, 0.4, 0)  # touching the right border
     t._coast([Hand("Right", edge, 0.9)], img)
     assert t._coast([], np.roll(img, 8, 1)) == []  # left the frame, not blurred
+
+
+def test_volume_only_with_index_up_and_the_rest_folded():
+    f = VolumeFSM(S)
+    for k in range(5):  # the model says volume, but the hand is open
+        assert f.update("volume", make_hand("open_palm"), k / 30) == []
+    for k in range(5):  # or closed
+        assert not any(isinstance(a, SetVolume) for a in f.update("volume", make_hand("fist"), 1 + k / 30))
+
+
+def test_unlabelled_pinch_still_clicks_but_a_closing_fist_does_not():
+    f = MouseFSM(S)
+    f.update("point", pt(), 0)
+    f.update("none", make_hand("pinch_index"), 0.1)  # the model missed the pinch label
+    assert f.pinching
+    g = MouseFSM(S)
+    g.update("point", pt(), 0)
+    fist = make_hand("fist")
+    fist[4] = fist[8]  # thumb resting on the curled index
+    g.update("none", fist, 0.1)
+    assert not g.pinching

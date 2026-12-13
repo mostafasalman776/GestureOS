@@ -228,7 +228,11 @@ class MouseFSM:
         # often keeps saying pinch_index between pinches, and then the label alone never armed a click.
         if pose in READY_POSES or (bend_angles(lm)[1] > _STRAIGHT and tip_distance(lm, 4, 8) > s.pinch_release):
             self.ready_t = t
-        if not self.pinching and pose == "pinch_index" and t >= self.cool_until and t >= self.swallow_until \
+        # the model often says "none" for a real pinch (trace 2026-12-13: most missed clicks), so an unlabelled
+        # hand whose thumb touches a mostly open index counts too. A closing fist also reads "none" with the
+        # thumb on the index, but its index is curled: bend < 1.6 rad in 75 % of fist frames, > 2.2 in 95 % of pinches
+        touching = pose == "none" and tip_distance(lm, 4, 8) <= s.pinch_distance and bend_angles(lm)[1] > 2.0
+        if not self.pinching and (pose == "pinch_index" or touching) and t >= self.cool_until and t >= self.swallow_until \
                 and t - self.ready_t <= s.arm_window and tip_distance(lm, 4, 8) <= s.pinch_release:
             self.pinching, self.pinch_t = True, t
         if self.pinching and not self.drag and t - self.pinch_t >= s.drag_after:
@@ -354,6 +358,10 @@ class VolumeFSM:
                 acts.append(ToggleMute())
         else:
             self.fist_t, self.fired = None, False
+        if pose == "volume" and lm is not None:
+            b = bend_angles(lm)
+            if not (b[1] > _STRAIGHT and (b[2:] < _STRAIGHT).all()):
+                pose = "none"  # the model said volume for an open or closed hand; only index up, the rest folded
         if pose == "volume" and lm is not None:
             s = self.s
             raw = (tip_distance(lm, 4, 8) - s.volume_closed) / (s.volume_open - s.volume_closed)
