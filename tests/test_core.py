@@ -335,9 +335,14 @@ def test_drop_hand_on_face():
     hand = make_hand("point")
     hand[:, :2] = hand[:, :2] * 0.05 + (0.5, 0.4)  # small hand placed around (0.5, 0.4)
     h = Hand("Right", hand, 0.9)
-    assert drop_faces([h], [(0.4, 0.2, 0.6, 0.6)]) == []
-    assert drop_faces([h], [(0.0, 0.0, 0.2, 0.3)]) == [h]
-    assert drop_faces([h], [(0.4, 0.2, 0.6, 0.6)], [(0.52, 0.41)]) == [h]  # tracked last frame: kept
+    face = [(0.4, 0.2, 0.6, 0.6)]
+    assert drop_faces([h], face)[0] == []
+    assert drop_faces([h], [(0.0, 0.0, 0.2, 0.3)])[0] == [h]
+    assert drop_faces([h], face, [(0.52, 0.41, 9.8)], 10.0)[0] == [h]  # seen off the face 0.2 s ago: passing
+    assert drop_faces([h], face, [(0.52, 0.41, 9.0)], 10.0)[0] == []  # on the face too long: it is the face
+    # a face read as a hand is never off the face, so carrying `before` along never lets it through
+    _, before = drop_faces([h], face, [(0.52, 0.41, 9.8)], 10.0)
+    assert drop_faces([h], face, before, 10.7)[0] == []
 
 
 def test_frame_edge_names_the_side_the_hand_touches():
@@ -467,7 +472,7 @@ def test_thumbs_up_plays_or_pauses_media_instead_of_muting():
     assert acts == [PlayPause()]  # once per hold, and no mute
 
 
-def test_index_up_moves_the_cursor_faster_than_a_closed_hand():
+def test_closed_hand_moves_the_cursor_faster_than_index_up():
     def travel(pose, shape):
         f = MouseFSM(S)
         for k in range(10):
@@ -477,7 +482,7 @@ def test_index_up_moves_the_cursor_faster_than_a_closed_hand():
             acts = f.update(pose, lm, k / 30)
         return [a for a in acts if isinstance(a, Move)][-1].x
     fist = make_hand("fist") * 0.1
-    assert travel("point", fist) - 0.5 > 1.5 * (travel("fist", fist) - 0.5)
+    assert travel("fist", fist) - 0.5 > 1.5 * (travel("point", fist) - 0.5)  # index up is the slow aim
 
 
 def test_cursor_goes_back_when_the_thumb_drags_it_into_a_pinch():
@@ -500,10 +505,10 @@ def test_cursor_keeps_moving_below_the_mouse_area():
     f = MouseFSM(S)
     y1 = S.mouse_area[3]
     for k in range(10):
-        f.update("fist", pt(0.6, y1 - 0.02 + 0.004 * k), k / 30)  # crosses the bottom of the area
+        f.update("point", pt(0.6, y1 - 0.02 + 0.004 * k), k / 30)  # crosses the bottom of the area
     below = f.cur[1]
     for k in range(10, 15):
-        f.update("fist", pt(0.6, y1 - 0.02 + 0.004 * k), k / 30)
+        f.update("point", pt(0.6, y1 - 0.02 + 0.004 * k), k / 30)
     assert f.cur[1] > below
 
 
@@ -581,9 +586,9 @@ def test_click_keeps_the_aim_of_a_hand_still_moving_to_the_button():
         f.update("point", hand(0.5 + 0.004 * k, 0.6), k / 30)
     aim = f.cur
     assert tip_distance(hand(0.5, 0.6), 4, 8) > tip_distance(hand(0.5, 0.05), 4, 8) + 0.15
-    f.update("point", hand(0.548, 0.3), 12 / 30)  # thumb closing drags the knuckle a little
+    f.update("point", hand(0.548, 0.3), 12 / 30)  # thumb closing, hand still going right
     f.update("pinch_index", hand(0.552, 0.05), 13 / 30)
-    assert f.pinching and f.cur == aim  # back to where the thumb started closing, not 0.3 s earlier
+    assert f.pinching and f.cur[0] >= aim[0]  # never pulled back behind the aim, short of the button
 
 
 def test_flow_follows_a_hand_mediapipe_lost():

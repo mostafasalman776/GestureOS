@@ -86,7 +86,7 @@ _SCROLL_DEAD = 0.015  # frame height around the start point that does not scroll
 _SCROLL_RATE = 250  # clicks per second for each frame height past the dead zone
 _MOVE_DEAD = 0.002  # per-frame hand delta (mouse_area units) treated as tremor
 _SPEED_REF = 0.5  # area units/s that map 1:1; slower is finer (down to 0.6x), faster is coarser (up to 3x)
-_POINT_BOOST = 2.0  # pointer gain multiplier while the index is up
+_FIST_BOOST = 2.0  # pointer gain multiplier while the hand is closed
 _UNDO = 0.3  # s of cursor motion undone when a command pose freezes it: the thumb moving in drags the hand
 _DRAW_FRAMES = 3  # frames the pinky must be up to start a letter
 _DRAW_END = 0.3  # s the pinky must stay folded to end a letter; shorter dips are part of drawing
@@ -257,6 +257,13 @@ class MouseFSM:
                         break
                     back, last = e[1], e[k]
                 if back is not None and back != self.cur:
+                    # never pull back along the way the hand was travelling before the thumb moved: that was
+                    # the aim, and undoing it landed clicks short of the button (trace 2026-12-13: half the approach)
+                    ax, ay = back[0] - self.trail[0][1][0], back[1] - self.trail[0][1][1]
+                    px, py = back[0] - self.cur[0], back[1] - self.cur[1]
+                    along = (px * ax + py * ay) / (ax * ax + ay * ay) if ax or ay else 0.0
+                    if along < 0:
+                        back = (back[0] - along * ax, back[1] - along * ay)
                     self.cur = back
                     acts.append(Move(*self.cur))
             self.trail = []
@@ -278,14 +285,14 @@ class MouseFSM:
                 d = math.hypot(dx, dy)
                 if d >= _MOVE_DEAD:
                     gain = s.pointer_speed * min(max(d / (t - self.prev_t) / _SPEED_REF, 0.6), 3.0)
-                    if pose == "point":
-                        gain *= _POINT_BOOST  # index up = travel; a closed hand stays at normal speed to aim
+                    if pose == "fist":
+                        gain *= _FIST_BOOST  # closed hand = travel; index up stays at normal speed to aim and click
                     self.cur = tuple(min(max(c + gain * v, 0.0), 1.0) for c, v in zip(self.cur, (dx, dy)))
                 else:
                     h = self.prev  # keep the anchor so a slow steady move adds up instead of being eaten as tremor
             if h is not self.prev:
                 self.prev, self.prev_t = h, t
-            self.trail = [e for e in self.trail if t - e[0] <= _UNDO] + [(t, self.cur, tip_distance(lm, 4, 8), tip_distance(lm, 4, 12))]
+            self.trail = [e for e in self.trail if t - e[0] <= 2 * _UNDO] + [(t, self.cur, tip_distance(lm, 4, 8), tip_distance(lm, 4, 12))]
             acts.append(Move(*self.cur))
         if pose == "two_fingers" and not self.pinching:
             self.two_t = t if self.two_t is None else self.two_t

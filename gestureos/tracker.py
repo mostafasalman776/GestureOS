@@ -52,19 +52,26 @@ def find_faces(cascade, bgr):
             for x, y, fw, fh in cascade.detectMultiScale(small, 1.2, 5, minSize=(40, 40))]
 
 
-def drop_faces(hands, faces, before=()):
+_FACE_PASS = 0.6  # s a hand seen off the face may stay on it (a hand passing in front of the face)
+
+
+def drop_faces(hands, faces, before=(), now=0.0):
     """MediaPipe sometimes reads a face as a hand: drop a hand whose landmarks centre sits on a face.
-    A hand already tracked last frame (centre within 0.1 of one in `before`) is kept: Haar also fires
-    on a fist, and the hand passes in front of the face, and both dropped a real hand."""
-    def on_face(h):
+    `before` is [(cx, cy, t_off_face)] from last frame. A hand that was seen off any face within
+    _FACE_PASS s is kept: Haar also fires on a fist, and a hand passing in front of the face was dropped.
+    Returns (hands, new before). A face read as a hand is never off the face, so it stays dropped."""
+    keep, after = [], []
+    for h in hands:
         cx, cy = h.lm[:, 0].mean(), h.lm[:, 1].mean()
-        if any(abs(cx - bx) < 0.1 and abs(cy - by) < 0.1 for bx, by in before):
-            return False
-        hit = any(x0 <= cx <= x1 and y0 <= cy <= y1 for x0, y0, x1, y1 in faces)
-        if hit:
-            print(f"{time.monotonic():.2f} face filter dropped a hand at {cx:.2f},{cy:.2f}", file=sys.stderr)
-        return hit
-    return [h for h in hands if not on_face(h)]
+        on = any(x0 <= cx <= x1 and y0 <= cy <= y1 for x0, y0, x1, y1 in faces)
+        off_t = now if not on else max((t for bx, by, t in before if abs(cx - bx) < 0.1 and abs(cy - by) < 0.1),
+                                       default=None)
+        if off_t is None or now - off_t > _FACE_PASS:
+            print(f"{now:.2f} face filter dropped a hand at {cx:.2f},{cy:.2f}", file=sys.stderr)
+            continue
+        keep.append(h)
+        after.append((cx, cy, off_t))
+    return keep, after
 
 
 _COAST = 1.0  # s a lost hand is followed by optical flow before it counts as gone
@@ -139,10 +146,9 @@ class HandTracker:
                 out.append(Hand(self._flip(cats[0].category_name), lm, float(cats[0].score)))
         if out:
             self._n += 1
-            if self._n % 3 == 1:  # faces barely move, every third frame is enough
+            if self._n % 3 == 1 or len(out) > len(self._before):  # faces barely move; look at once for a new hand
                 self._face_boxes = find_faces(self._faces, bgr)
-            out = drop_faces(out, self._face_boxes, self._before)
-        self._before = [(h.lm[:, 0].mean(), h.lm[:, 1].mean()) for h in out]
+        out, self._before = drop_faces(out, self._face_boxes, self._before, time.monotonic())
         return self._coast(self._labels(out, self.swap_labels, time.monotonic()), bgr)
 
     def _coast(self, hands, bgr):
