@@ -336,6 +336,7 @@ def test_drop_hand_on_face():
     h = Hand("Right", hand, 0.9)
     assert drop_faces([h], [(0.4, 0.2, 0.6, 0.6)]) == []
     assert drop_faces([h], [(0.0, 0.0, 0.2, 0.3)]) == [h]
+    assert drop_faces([h], [(0.4, 0.2, 0.6, 0.6)], [(0.52, 0.41)]) == [h]  # tracked last frame: kept
 
 
 def test_frame_edge_names_the_side_the_hand_touches():

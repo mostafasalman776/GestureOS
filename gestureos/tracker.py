@@ -1,4 +1,5 @@
 """MediaPipe hand tracking. Uses mediapipe.solutions.hands, or Tasks HandLandmarker when solutions is gone."""
+import sys
 import time
 from collections import Counter, deque
 import urllib.request
@@ -51,11 +52,18 @@ def find_faces(cascade, bgr):
             for x, y, fw, fh in cascade.detectMultiScale(small, 1.2, 5, minSize=(40, 40))]
 
 
-def drop_faces(hands, faces):
-    """MediaPipe sometimes reads a face as a hand: drop a hand whose landmarks centre sits on a face."""
+def drop_faces(hands, faces, before=()):
+    """MediaPipe sometimes reads a face as a hand: drop a hand whose landmarks centre sits on a face.
+    A hand already tracked last frame (centre within 0.1 of one in `before`) is kept: Haar also fires
+    on a fist, and the hand passes in front of the face, and both dropped a real hand."""
     def on_face(h):
         cx, cy = h.lm[:, 0].mean(), h.lm[:, 1].mean()
-        return any(x0 <= cx <= x1 and y0 <= cy <= y1 for x0, y0, x1, y1 in faces)
+        if any(abs(cx - bx) < 0.1 and abs(cy - by) < 0.1 for bx, by in before):
+            return False
+        hit = any(x0 <= cx <= x1 and y0 <= cy <= y1 for x0, y0, x1, y1 in faces)
+        if hit:
+            print(f"{time.monotonic():.2f} face filter dropped a hand at {cx:.2f},{cy:.2f}", file=sys.stderr)
+        return hit
     return [h for h in hands if not on_face(h)]
 
 
@@ -66,6 +74,7 @@ class HandTracker:
         self._labels = LabelFilter()
         self._faces, self._face_boxes, self._n = cv2.CascadeClassifier(
             cv2.data.haarcascades + "haarcascade_frontalface_default.xml"), [], 0
+        self._before = []
         conf = settings.detection_confidence
         import mediapipe as mp
         self._mp = mp
@@ -113,7 +122,8 @@ class HandTracker:
             self._n += 1
             if self._n % 3 == 1:  # faces barely move, every third frame is enough
                 self._face_boxes = find_faces(self._faces, bgr)
-            out = drop_faces(out, self._face_boxes)
+            out = drop_faces(out, self._face_boxes, self._before)
+        self._before = [(h.lm[:, 0].mean(), h.lm[:, 1].mean()) for h in out]
         return self._labels(out, self.swap_labels, time.monotonic())
 
     def close(self):
