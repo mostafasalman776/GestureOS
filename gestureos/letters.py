@@ -17,6 +17,10 @@ _SHAPES = {
     "M": [(0, 1), (0, 0), (0.5, 0.6), (1, 0), (1, 1)],
 }
 _SHAPES["O "] = [(1 - x, y) for x, y in _SHAPES["O"]]  # O drawn clockwise
+# B drawn bumps first from the top and then up the stem, and the same path backwards; both seen on a real
+# hand, and the matcher follows stroke order, so the stem-first template alone never matched them
+_SHAPES["B "] = _SHAPES["B"][1:] + [(0, 0)]
+_SHAPES["B  "] = _SHAPES["B "][::-1]
 
 ACTIONS = {"B": "Opening Brave", "S": "Opening Spotify", "O": "Opening File Explorer", "N": "Opening Notepad",
            "W": "Closing the window", "M": "Minimizing the window"}

@@ -518,6 +518,18 @@ def test_letters_are_read_from_noisy_strokes_of_any_size():
     assert recognize([(0.5, 0.5)] * 3)[0] is None
 
 
+def test_b_is_read_in_the_other_drawing_orders():
+    import random
+    from gestureos.letters import _SHAPES, _resample, recognize
+    rng = random.Random(1)
+    for k in ("B ", "B  "):  # bumps first then up the stem, and that path backwards
+        for _ in range(20):
+            sx = rng.uniform(.15, .3)
+            sy, ox, oy = sx * rng.uniform(.8, 1.4), rng.uniform(.2, .6), rng.uniform(.2, .6)
+            stroke = [(ox + sx * x + rng.gauss(0, .004), oy + sy * y + rng.gauss(0, .004)) for x, y in _resample(_SHAPES[k], 30)]
+            assert recognize(stroke)[0] == "B"
+
+
 def test_pinky_draws_a_letter_and_holds_the_cursor():
     import numpy as np
     from gestureos.gestures import Letter
