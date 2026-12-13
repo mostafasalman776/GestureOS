@@ -657,3 +657,13 @@ def test_left_thumb_sideways_skips_the_video_and_repeats_while_held():
     assert acts == [SeekForward(), SeekForward()]  # after 0.3 s, then every 0.5 s, and no mute
     acts = [a for k in range(12) for a in f.update("fist", left, 2 + k / 30)]
     assert acts == [SeekBack()]
+
+
+def test_back_skip_seen_from_the_back_of_the_fist():
+    # real frame (trace 2026-12-13): left fist turned thumb-outward; the curled fingers look straight in 2D
+    from gestureos.poses import thumb_side
+    xy = [[0.308, 0.67], [0.243, 0.637], [0.192, 0.584], [0.148, 0.54], [0.107, 0.519], [0.238, 0.486], [0.238, 0.501],
+          [0.244, 0.535], [0.247, 0.56], [0.281, 0.478], [0.28, 0.508], [0.28, 0.538], [0.28, 0.561], [0.321, 0.487],
+          [0.314, 0.522], [0.313, 0.549], [0.311, 0.571], [0.355, 0.506], [0.349, 0.533], [0.344, 0.558], [0.341, 0.576]]
+    lm = np.array([p + [0.0] for p in xy])
+    assert thumb_side(lm) == -1

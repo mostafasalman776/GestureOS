@@ -30,7 +30,10 @@ def thumb_side(lm) -> int:
     # like thumbs up turned sideways: the thumb straight and its tip the outermost point of the hand, so the
     # thumb tucked across a fist (also horizontal) does not count
     dx, dy = lm[4, 0] - lm[2, 0], lm[4, 1] - lm[2, 1]
-    if not ((bend_angles(lm)[1:] < _STRAIGHT).all() and thumb_out(lm) and abs(dx) > 1.5 * abs(dy)):
+    # folded = each fingertip nearer the wrist than its knuckle; bend angles fail here because a fist turned
+    # thumb-outward shows its curled fingers edge-on and they look straight (trace 2026-12-13: back fired 2 times, now 42)
+    wrist = lambda i: np.hypot(*(lm[i, :2] - lm[0, :2]))
+    if not (all(wrist(t) < wrist(t - 3) for t in (8, 12, 16, 20)) and thumb_out(lm) and abs(dx) > abs(dy)):
         return 0
     rest = np.delete(lm[:, 0], 4)
     return 1 if dx > 0 and lm[4, 0] > rest.max() else -1 if dx < 0 and lm[4, 0] < rest.min() else 0

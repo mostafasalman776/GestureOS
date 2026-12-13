@@ -12,7 +12,7 @@ def _finger(lm, name, up):
     if up:
         lm[i + 2], lm[i + 3] = (x, y - 0.7, 0), (x, y - 0.95, 0)
     else:  # folded back toward the palm
-        lm[i + 2], lm[i + 3] = (x + 0.03, y - 0.05, 0), (x + 0.03, y - 0.15, 0)
+        lm[i + 2], lm[i + 3] = (x + 0.03, y - 0.05, 0), (x + 0.03, y + 0.1, 0)  # tip back below the knuckle, as MediaPipe sees a fist
 
 
 def make_hand(pose):
