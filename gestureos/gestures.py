@@ -241,10 +241,18 @@ class MouseFSM:
         # Heisenberg effect: the pinch itself moves the hand, so freeze the cursor until it is a drag
         frozen = (self.pinching and not self.drag) or pose in ("pinch_middle", "two_fingers")
         if frozen:
-            if self.prev is not None:  # it was moving until this frame: put the cursor back where the thumb found it
-                back = [c for ht, c in self.trail if t - ht >= _UNDO]
-                if back and back[-1] != self.cur:
-                    self.cur = back[-1]
+            if self.prev is not None and pose != "two_fingers":  # it was moving until this frame
+                # undo only the motion made while the thumb closed in: a fixed 0.3 s also undid the aim of a hand
+                # still travelling to the button, so clicks landed short of it
+                k = 3 if pose == "pinch_middle" else 2  # trail field: thumb to middle tip, or to index tip
+                d = tip_distance(lm, 4, 12 if k == 3 else 8)
+                back, last = None, d
+                for e in reversed([e for e in self.trail if t - e[0] <= _UNDO]):  # walk back up the thumb's descent
+                    if e[k] <= last + 0.005:
+                        break
+                    back, last = e[1], e[k]
+                if back is not None and back != self.cur:
+                    self.cur = back
                     acts.append(Move(*self.cur))
             self.trail = []
             self.prev = None  # keep the cursor where it is (a drag must not jump), restart the deltas
@@ -272,7 +280,7 @@ class MouseFSM:
                     h = self.prev  # keep the anchor so a slow steady move adds up instead of being eaten as tremor
             if h is not self.prev:
                 self.prev, self.prev_t = h, t
-            self.trail = [(ht, c) for ht, c in self.trail if t - ht <= 2 * _UNDO] + [(t, self.cur)]
+            self.trail = [e for e in self.trail if t - e[0] <= _UNDO] + [(t, self.cur, tip_distance(lm, 4, 8), tip_distance(lm, 4, 12))]
             acts.append(Move(*self.cur))
         if pose == "two_fingers" and not self.pinching:
             self.two_t = t if self.two_t is None else self.two_t

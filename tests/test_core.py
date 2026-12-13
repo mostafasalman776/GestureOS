@@ -474,15 +474,17 @@ def test_index_up_moves_the_cursor_faster_than_a_closed_hand():
 
 def test_cursor_goes_back_when_the_thumb_drags_it_into_a_pinch():
     f = MouseFSM(S)
+    def hand(x, gap):
+        lm = make_hand("pinch_index")
+        lm[4] = lm[8] + (gap, 0, 0)
+        return lm - lm[5] + pt(x, 0.45)[5]
     for k in range(15):  # resting on a target
-        f.update("point", pt(0.6, 0.45), k / 30)
+        f.update("point", hand(0.6, 0.6), k / 30)
     rest = f.cur
-    for k in range(6):  # thumb closing in pulls the knuckle along
-        f.update("point", pt(0.6 + 0.01 * k, 0.45), 0.5 + k / 30)
+    for k in range(1, 7):  # thumb closing in pulls the knuckle along
+        f.update("point", hand(0.6 + 0.01 * k, 0.6 - 0.05 * k), 0.5 + k / 30)
     assert f.cur != rest
-    pin = make_hand("pinch_index")
-    pin = pin - pin[5] + pt(0.66, 0.45)[5]
-    acts = f.update("pinch_index", pin, 0.5 + 6 / 30)
+    acts = f.update("pinch_index", hand(0.67, 0.05), 0.5 + 7 / 30)
     assert f.cur == rest and Move(*rest) in acts
 
 
@@ -542,3 +544,20 @@ def test_pinky_draws_a_letter_and_holds_the_cursor():
         if acts:
             break
     assert Letter("N") in acts and f.stroke is None
+
+
+def test_click_keeps_the_aim_of_a_hand_still_moving_to_the_button():
+    # trace 2026-12-12: the fixed 0.3 s undo pulled clicks back along the path, short of the button
+    f = MouseFSM(S)
+
+    def hand(x, gap):
+        lm = make_hand("pinch_index")
+        lm[4] = lm[8] + (gap, 0, 0)
+        return lm - lm[5] + pt(x, 0.45)[5]
+    for k in range(12):  # travelling right with the thumb well away
+        f.update("point", hand(0.5 + 0.004 * k, 0.6), k / 30)
+    aim = f.cur
+    assert tip_distance(hand(0.5, 0.6), 4, 8) > tip_distance(hand(0.5, 0.05), 4, 8) + 0.15
+    f.update("point", hand(0.548, 0.3), 12 / 30)  # thumb closing drags the knuckle a little
+    f.update("pinch_index", hand(0.552, 0.05), 13 / 30)
+    assert f.pinching and f.cur == aim  # back to where the thumb started closing, not 0.3 s earlier
