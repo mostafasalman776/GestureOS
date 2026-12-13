@@ -7,7 +7,7 @@ class Settings:
     camera_index: int = 0
     mouse_hand: str = "Right"  # other hand = volume
     mirror: bool = True
-    fast_camera: bool = True  # fixed exposure: 30 fps in dim light; handed back to auto when the camera is released
+    fast_camera: bool = False  # fixed exposure -6: 30 fps in dim light but too dark on this camera even in a lit room (2026-12-13)
     show_landmarks: bool = True
     detection_confidence: float = 0.7  # 0.5 read the face as a hand in a lit room; optical flow covers blur
     stable_frames: int = 2
