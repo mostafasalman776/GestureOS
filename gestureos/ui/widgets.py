@@ -74,8 +74,10 @@ class Bar(QWidget):
 
 
 class CameraView(QWidget):
-    """16:9 rounded view: frame, overlays (legend, fps, chips) or a message state."""
+    """4:3 rounded view (the camera's own shape, so nothing is cropped), as large as fits: frame, overlays
+    (legend, fps, chips) or a message state."""
     button_clicked = Signal()
+    box_height = Signal(int)  # so a side column can end where the picture ends
 
     def __init__(self):
         super().__init__()
@@ -89,18 +91,16 @@ class CameraView(QWidget):
         self.btn.setObjectName("primary")
         self.btn.clicked.connect(self.button_clicked)
         self.btn.hide()
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
-        self.setMinimumHeight(200)
-
-    def hasHeightForWidth(self):
-        return True
-
-    def heightForWidth(self, w):
-        return w * 9 // 16
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.setMinimumSize(320, 240)
 
     def sizeHint(self):
         from PySide6.QtCore import QSize
-        return QSize(640, 360)
+        return QSize(640, 480)
+
+    def _box(self):
+        w = min(self.width(), self.height() * 4 / 3)
+        return QRectF((self.width() - w) / 2, 0, w, w * 3 / 4)
 
     def set_frame(self, img: QImage):
         if self._msg:
@@ -135,10 +135,13 @@ class CameraView(QWidget):
 
     def resizeEvent(self, e):
         self._place()
+        self.setMaximumHeight(max(240, self.width() * 3 // 4))  # never taller than the picture, so text below follows it
+        self.box_height.emit(int(self._box().height()))
 
     def _place(self):
         self.btn.adjustSize()
-        self.btn.move((self.width() - self.btn.width()) // 2, self.height() // 2 + 28)
+        b = self._box()
+        self.btn.move(int(b.center().x() - self.btn.width() / 2), int(b.center().y() + 28))
 
     def _chip_draw(self, p, parts, x, y, right=False):
         """parts: list of (color|None, text). Draws a dark pill; returns nothing."""
@@ -165,7 +168,9 @@ class CameraView(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
-        r = QRectF(self.rect())
+        b = self._box()
+        p.translate(b.topLeft())
+        r = QRectF(0, 0, b.width(), b.height())
         path = QPainterPath()
         path.addRoundedRect(r, 14, 14)
         p.setClipPath(path)
@@ -179,9 +184,7 @@ class CameraView(QWidget):
             p.drawText(QRectF(40, r.height() / 2 - 24, r.width() - 80, 48),
                        Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self._msg[1])
         elif self._pix:
-            s = self._pix.scaled(self.size(), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
-            p.drawPixmap(0, 0, s, (s.width() - self.width()) // 2, (s.height() - self.height()) // 2,
-                         self.width(), self.height())
+            p.drawPixmap(r, self._pix, QRectF(self._pix.rect()))
         else:
             p.setPen(QColor(T.TEXT3))
             p.setFont(T.font(13))

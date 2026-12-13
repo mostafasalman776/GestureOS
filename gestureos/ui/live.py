@@ -1,5 +1,6 @@
 import time
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from . import theme as T
@@ -51,11 +52,9 @@ class LivePage(QWidget):
 
         body = QHBoxLayout()
         body.setSpacing(20)
-        left = QVBoxLayout()
-        left.addWidget(self.view)
-        left.addStretch()
-        body.addLayout(left, 1)
-        body.addWidget(right)
+        body.addWidget(self.view, 1)
+        self.view.box_height.connect(lambda h: right.setMaximumHeight(max(h, 440)))
+        body.addWidget(right, 0, Qt.AlignTop)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(32, 28, 32, 28)
         lay.setSpacing(20)

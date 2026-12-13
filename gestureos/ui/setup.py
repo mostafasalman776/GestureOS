@@ -104,13 +104,14 @@ class SetupPage(QWidget):
         self.big.setFont(T.font(96, 500))
         self.big.setStyleSheet(f"color:{T.TEXT};background:rgba(15,15,16,110);border-radius:14px;")
         self.big.hide()
+        self.view.box_height.connect(lambda _: self.big.setGeometry(self.view._box().toRect()))
         self.bar = Bar(T.TEXT, 4)
         self.help = label("", 13, T.TEXT2, wrap=True)
         self.redo = QPushButton("Redo this pose")
         self.redo.clicked.connect(self.redo_step)
         right = QVBoxLayout()
         right.setSpacing(12)
-        right.addWidget(self.view)
+        right.addWidget(self.view, 1)
         right.addWidget(self.bar)
         right.addWidget(self.help)
         right.addWidget(self.redo, 0, Qt.AlignLeft)
@@ -182,7 +183,7 @@ class SetupPage(QWidget):
     def _show_big(self, text):
         self.big.setText(text)
         self.big.setVisible(bool(text))
-        self.big.setGeometry(self.view.rect())
+        self.big.setGeometry(self.view._box().toRect())
 
     def _count(self):
         self.left -= 1
@@ -287,7 +288,7 @@ class SetupPage(QWidget):
     def on_frame(self, img):
         self.view.set_frame(img)
         if self.big.isVisible():
-            self.big.setGeometry(self.view.rect())
+            self.big.setGeometry(self.view._box().toRect())
 
     def on_status(self, st):
         self.view.set_stats(f"{st['fps']:.0f} fps")

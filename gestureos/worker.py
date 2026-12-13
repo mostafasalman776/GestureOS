@@ -141,6 +141,12 @@ class Worker(QThread):
         cap.release()
         return None
 
+    @staticmethod
+    def _close(cap):
+        # the driver keeps a fixed exposure after the app exits (black image in other apps), so hand it back on auto
+        cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.75)
+        cap.release()
+
     def _wait(self, sec):
         self._retry.wait(sec)
         self._retry.clear()
@@ -180,7 +186,7 @@ class Worker(QThread):
                     self._reload = False
                     model = pose_model.load(str(paths.MODEL)) if paths.MODEL.exists() else None
                 if cap is not None and (cam_idx, cam_fast) != (s.camera_index, s.fast_camera):
-                    cap.release()
+                    self._close(cap)
                     cap = None
                 if cap is None:
                     cam_idx, cam_fast = s.camera_index, s.fast_camera
@@ -287,7 +293,7 @@ class Worker(QThread):
         try:
             ctrl.release()
             if cap is not None:
-                cap.release()
+                self._close(cap)
             if tracker is not None:
                 tracker.close()
         except Exception:

@@ -122,13 +122,18 @@ class MainWindow(QMainWindow):
             l.addWidget(b)
         self.nav.idClicked.connect(self.goto)
         l.addSpacing(24)
-        l.addWidget(label("  Shortcuts", 11, T.TEXT3))
+        head = label("Shortcuts", 11, T.TEXT3)
+        head.setContentsMargins(12, 0, 0, 0)
+        l.addWidget(head)
         l.addSpacing(6)
         for key, text in (("Space", "Pause control"), ("L", "Show landmarks"), ("H", "Swap hands")):
             row = QHBoxLayout()
-            row.setContentsMargins(8, 0, 0, 0)
+            row.setContentsMargins(12, 0, 0, 0)
+            row.setSpacing(8)
             k = label(key)
             k.setObjectName("keycap")
+            k.setFixedWidth(48)  # same width for every key, so the texts line up
+            k.setAlignment(Qt.AlignCenter)
             k.setFont(T.font(11, 400, True))
             row.addWidget(k)
             row.addWidget(label(text, 12, T.TEXT2))
@@ -139,7 +144,7 @@ class MainWindow(QMainWindow):
         self.cam_lbl = label("", 11, T.TEXT3, mono=True)
         self.model_lbl = label("", 11, T.TEXT3, mono=True)
         for w in (self.cam_lbl, self.model_lbl):
-            w.setContentsMargins(8, 0, 0, 0)
+            w.setContentsMargins(12, 0, 0, 0)
             l.addWidget(w)
         self.cam = (self.settings.camera_index, None)
         return sb
