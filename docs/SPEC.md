@@ -120,4 +120,4 @@ Models compared: SVM (RBF), random forest, k-NN (k = 5), a small neural net (MLP
 - Actions (`Letter(ch)`, ch None when no match): B Brave, S Spotify (spotify: URI), O File Explorer, N Notepad, all through ShellExecute (`os.startfile`); W sends WM_CLOSE and M minimizes the foreground window, never GestureOS's own. A toast names the action, or says "Letter not clear, draw it bigger".
 
 - Staying paused: while paused, the open_palm label counts even without four straight fingers, and resuming needs any other pose held 0.3 s (trace 2026-12-13: a flicker of point ended the pause 8 times in 6 s).
-- Camera: `fast_camera` (default on) fixes the exposure at -6 (about 1/64 s). With auto exposure the webcam dropped to 15 fps in dim light; fixed it gives 30 fps, with a darker image. Off asks the driver for auto exposure again.
+- Camera: `fast_camera` (default off: the driver kept the fixed exposure after the app closed and the image stayed black) fixes the exposure at -6 (about 1/64 s). With auto exposure the webcam dropped to 15 fps in dim light; fixed it gives 30 fps, with a darker image. Off asks the driver for auto exposure again.

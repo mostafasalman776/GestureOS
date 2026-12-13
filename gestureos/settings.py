@@ -7,7 +7,7 @@ class Settings:
     camera_index: int = 0
     mouse_hand: str = "Right"  # other hand = volume
     mirror: bool = True
-    fast_camera: bool = True  # fixed exposure: auto exposure drops the webcam to 15 fps in dim light
+    fast_camera: bool = False  # fixed exposure: 30 fps in dim light, but the driver keeps it after the app closes
     show_landmarks: bool = True
     detection_confidence: float = 0.7
     stable_frames: int = 2
