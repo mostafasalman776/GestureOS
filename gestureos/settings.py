@@ -9,7 +9,7 @@ class Settings:
     mirror: bool = True
     fast_camera: bool = False  # fixed exposure: 30 fps in dim light, but the driver keeps it after the app closes
     show_landmarks: bool = True
-    detection_confidence: float = 0.7
+    detection_confidence: float = 0.5  # 0.7 was slow to find a blurred hand again in a dark room
     stable_frames: int = 2
     command_frames: int = 4  # frames to confirm pinch and two-finger poses
     smoothing: float = 0.35  # cursor steadiness (1 euro filter); higher = steadier and slower

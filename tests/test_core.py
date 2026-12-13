@@ -1,3 +1,4 @@
+import math
 import numpy as np
 import pytest
 
@@ -517,6 +518,9 @@ def test_letters_are_read_from_noisy_strokes_of_any_size():
             assert recognize(stroke)[0] == k
     assert recognize(_resample([(0.2, 0.5), (0.5, 0.5)], 30))[0] is None  # a plain line acts on nothing
     assert recognize([(0.5, 0.5)] * 3)[0] is None
+    assert recognize(_resample([(0.2, 0.2), (0.5, 0.6)], 30))[0] is None  # diagonal line too
+    wobbly_o = [(0.5 + 0.2 * math.cos(a / 10), 0.5 + 0.1 * math.sin(a / 10)) for a in range(50)]
+    assert recognize(wobbly_o)[0] is not None  # a crooked drawing still reads as its closest letter
 
 
 def test_b_is_read_in_the_other_drawing_orders():
@@ -580,3 +584,18 @@ def test_click_keeps_the_aim_of_a_hand_still_moving_to_the_button():
     f.update("point", hand(0.548, 0.3), 12 / 30)  # thumb closing drags the knuckle a little
     f.update("pinch_index", hand(0.552, 0.05), 13 / 30)
     assert f.pinching and f.cur == aim  # back to where the thumb started closing, not 0.3 s earlier
+
+
+def test_flow_follows_a_hand_mediapipe_lost():
+    import cv2
+    from gestureos.tracker import flow_shift
+    rng = np.random.default_rng(0)
+    img = np.zeros((240, 320), np.uint8)
+    img[80:160, 100:180] = rng.integers(0, 255, (80, 80))
+    img = cv2.GaussianBlur(img, (9, 9), 3)  # blurred, like a moving hand in a dark room
+    moved = np.roll(img, (6, 10), (0, 1))  # 10 px right, 6 px down
+    hand = make_hand("fist")
+    hand[:, 0] = 0.32 + (hand[:, 0] - hand[:, 0].min()) / np.ptp(hand[:, 0]) * 0.2
+    hand[:, 1] = 0.35 + (hand[:, 1] - hand[:, 1].min()) / np.ptp(hand[:, 1]) * 0.28
+    dx, dy = flow_shift(img, moved, hand)
+    assert abs(dx * 320 - 10) < 1.5 and abs(dy * 240 - 6) < 1.5

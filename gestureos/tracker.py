@@ -67,6 +67,25 @@ def drop_faces(hands, faces, before=()):
     return [h for h in hands if not on_face(h)]
 
 
+_COAST = 1.0  # s a lost hand is followed by optical flow before it counts as gone
+
+
+def flow_shift(prev, gray, lm):
+    """Median image motion (dx, dy in 0..1 frame units) inside the hand's box, or None.
+    Optical flow follows a blurred hand that MediaPipe can no longer read."""
+    h, w = gray.shape
+    x0, y0 = np.clip(lm[:, :2].min(0) - 0.03, 0, 1)
+    x1, y1 = np.clip(lm[:, :2].max(0) + 0.03, 0, 1)
+    gx, gy = np.meshgrid(np.linspace(x0 * (w - 1), x1 * (w - 1), 8), np.linspace(y0 * (h - 1), y1 * (h - 1), 8))
+    pts = np.stack([gx.ravel(), gy.ravel()], 1).astype(np.float32).reshape(-1, 1, 2)
+    nxt, ok, _ = cv2.calcOpticalFlowPyrLK(prev, gray, pts, None, winSize=(21, 21), maxLevel=3)
+    ok = ok.ravel() == 1
+    if ok.sum() < 8:
+        return None
+    dx, dy = np.median((nxt - pts).reshape(-1, 2)[ok], 0)
+    return dx / w, dy / h
+
+
 class HandTracker:
     def __init__(self, settings, swap_labels: bool = False):
         # MediaPipe assumes a mirrored (selfie) image; on an unmirrored frame the labels are inverted.
@@ -74,7 +93,7 @@ class HandTracker:
         self._labels = LabelFilter()
         self._faces, self._face_boxes, self._n = cv2.CascadeClassifier(
             cv2.data.haarcascades + "haarcascade_frontalface_default.xml"), [], 0
-        self._before = []
+        self._before, self._gray, self._last = [], None, {}
         conf = settings.detection_confidence
         import mediapipe as mp
         self._mp = mp
@@ -124,7 +143,29 @@ class HandTracker:
                 self._face_boxes = find_faces(self._faces, bgr)
             out = drop_faces(out, self._face_boxes, self._before)
         self._before = [(h.lm[:, 0].mean(), h.lm[:, 1].mean()) for h in out]
-        return self._labels(out, self.swap_labels, time.monotonic())
+        return self._coast(self._labels(out, self.swap_labels, time.monotonic()), bgr)
+
+    def _coast(self, hands, bgr):
+        """Blur in a dark room makes MediaPipe lose a moving hand while it is still in view. Until it finds
+        the hand again (at most _COAST s), move the hand's last landmarks with the image motion, so the
+        cursor keeps following. The shape stays the last one read, so no new command fires."""
+        gray = cv2.cvtColor(cv2.resize(bgr, (320, 240)), cv2.COLOR_BGR2GRAY)
+        prev, self._gray, now = self._gray, gray, time.monotonic()
+        for h in hands:
+            self._last[h.label] = (h, now)
+        out = list(hands)
+        for label, (h, seen) in list(self._last.items()):
+            if any(o.label == label for o in hands):
+                continue
+            if prev is None or now - seen > _COAST:
+                del self._last[label]
+                continue
+            d = flow_shift(prev, gray, h.lm)
+            if d is not None:
+                h = replace(h, lm=h.lm + (d[0], d[1], 0.0), score=0.0)
+                self._last[label] = (h, seen)
+            out.append(h)
+        return out
 
     def close(self):
         for o in (self._hands, self._task):

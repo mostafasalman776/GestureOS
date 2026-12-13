@@ -121,3 +121,5 @@ Models compared: SVM (RBF), random forest, k-NN (k = 5), a small neural net (MLP
 
 - Staying paused: while paused, the open_palm label counts even without four straight fingers, and resuming needs any other pose held 0.3 s (trace 2026-12-13: a flicker of point ended the pause 8 times in 6 s).
 - Camera: `fast_camera` (default off: the driver kept the fixed exposure after the app closed and the image stayed black) fixes the exposure at -6 (about 1/64 s). With auto exposure the webcam dropped to 15 fps in dim light; fixed it gives 30 fps, with a darker image. Off asks the driver for auto exposure again.
+- Lost hand: when MediaPipe loses a hand that is still in view (blur in a dark room), the tracker moves the hand's last landmarks by the median optical flow inside its box for up to 1 s, so the cursor keeps following. The shape stays the last one read, so no new command fires. `detection_confidence` default is 0.5 and MediaPipe presence/tracking 0.5.
+- Letters: any drawing reads as its closest letter (MIN_SCORE 0). Only a straight stroke (no point farther than 15% of its length from the end-to-end line) acts on nothing.

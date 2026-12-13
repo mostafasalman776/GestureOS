@@ -26,7 +26,7 @@ ACTIONS = {"B": "Opening Brave", "S": "Opening Spotify", "O": "Opening File Expl
            "W": "Closing the window", "M": "Minimizing the window"}
 LABELS = {"B": "Brave", "S": "Spotify", "O": "File Explorer", "N": "Notepad", "W": "Close window",
           "M": "Minimize window"}
-MIN_SCORE = 0.7  # below this the letter is not clear enough to act on
+MIN_SCORE = 0.0  # the user wants the closest letter even for a crooked drawing; a straight line still acts on nothing
 
 
 def _resample(pts, n=N):
@@ -66,8 +66,13 @@ _TEMPLATES = {k: _normalize(v) for k, v in _SHAPES.items()}
 
 
 def recognize(stroke):
-    """(letter, score 0..1) for a list of (x, y) points; letter is None when nothing matches well."""
+    """(letter, score 0..1) for a list of (x, y) points: always the closest letter, None only for a line."""
     if len(stroke) < 5:
+        return None, 0.0
+    (ax, ay), (bx, by) = stroke[0], stroke[-1]
+    chord = math.dist(stroke[0], stroke[-1])
+    bulge = max(abs((bx - ax) * (ay - y) - (ax - x) * (by - ay)) for x, y in stroke) / chord if chord else 1
+    if bulge < 0.15 * chord:  # no letter is a straight line; that is a hand passing by
         return None, 0.0
     p = _normalize(stroke)
     best, d = min(((k, sum(math.dist(a, b) for a, b in zip(p, t)) / N) for k, t in _TEMPLATES.items()),
