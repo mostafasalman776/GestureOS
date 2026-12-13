@@ -91,6 +91,7 @@ _UNDO = 0.3  # s of cursor motion undone when a command pose freezes it: the thu
 _DRAW_FRAMES = 3  # frames the pinky must be up to start a letter
 _DRAW_END = 0.3  # s the pinky must stay folded to end a letter; shorter dips are part of drawing
 _DRAW_MIN = 0.08  # frame widths of pinky travel below which a stroke is a twitch, not a letter
+_RESUME_HOLD = 0.3  # s of another pose before a pause ends
 _SWALLOW = 1.0  # s after a right click in which a pinch start is ignored
 
 
@@ -149,6 +150,7 @@ class MouseFSM:
         self.ready_t = -1e9
         self.prev = None  # last filtered hand position; None = re-anchor without moving the cursor
         self.trail = []  # (t, cursor) of recent moves, for the undo on freeze
+        self.wake_t = None
         self.stroke, self.pk, self.npk = None, 0, None  # pinky letter being drawn (frame coords), up frames, folded since
         self.fx.reset()
         self.fy.reset()
@@ -180,7 +182,7 @@ class MouseFSM:
     def update(self, pose, lm, t):
         if pose == "two_fingers" and lm is not None and thumb_out(lm):
             pose = "point"  # thumb out with two fingers is a relaxed move pose, scroll needs the thumb tucked
-        if pose == "open_palm" and lm is not None and not (bend_angles(lm)[1:] > _STRAIGHT).all():
+        if pose == "open_palm" and lm is not None and not self.paused and not (bend_angles(lm)[1:] > _STRAIGHT).all():
             # the model says open palm for 2-3 frames while the pinky rises out of a fist, which paused the
             # start of every letter; a real open palm has all four fingers straight
             pose = "none"
@@ -209,9 +211,12 @@ class MouseFSM:
             self.pinching = self.drag = False
             self.cool_until = t + s.command_cooldown
         if self.paused:
-            if pose == "open_palm":
+            # resuming needs another pose held: one flicker of point while the palm was up ended the pause
+            # (trace 2026-12-13: paused and resumed 8 times in 6 s)
+            self.wake_t = None if pose == "open_palm" else (t if self.wake_t is None else self.wake_t)
+            if self.wake_t is None or t - self.wake_t < _RESUME_HOLD:
                 return acts
-            self.paused = False
+            self.paused, self.wake_t = False, None
             self.fx.reset()  # restart smoothing so the cursor does not glide
             self.fy.reset()
             self.prev = None

@@ -13,6 +13,7 @@ GROUPS = [
         ("camera_index", "Camera index", "int", (0, 9)),
         ("mouse_hand", "Mouse hand", "combo", ("Right", "Left")),
         ("mirror", "Mirror image", "bool", None),
+        ("fast_camera", "Fast camera (fixed exposure, darker image)", "bool", None),
         ("show_landmarks", "Show landmarks", "bool", None),
         ("detection_confidence", "Detection confidence", "float", (0.1, 0.99, 0.05)),
     ]),

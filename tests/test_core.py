@@ -127,7 +127,12 @@ def test_pause_resume():
     assert [type(a) for a in f.update("point", pt(), 0)] == [Move]
     assert f.update("open_palm", make_hand("open_palm"), 1) == [Paused(True)]
     assert f.update("open_palm", make_hand("open_palm"), 1.1) == []
-    acts = f.update("point", pt(), 1.4)
+    assert f.update("point", pt(), 1.4) == []  # a flicker of another pose keeps the pause
+    half = make_hand("open_palm")
+    half[17:21] = make_hand("fist")[17:21]  # pinky folded: not a clean palm, still holds the pause
+    assert f.update("open_palm", half, 1.5) == []
+    f.update("point", pt(), 1.6)
+    acts = f.update("point", pt(), 1.95)
     assert acts[0] == Paused(False) and isinstance(acts[1], Move)
 
 
@@ -230,7 +235,8 @@ def test_cursor_follows_any_shape_and_resumes_from_any_pose():
     assert [type(a) for a in f.update("fist", make_hand("fist"), 0.1)] == [Move]
     f.update("open_palm", make_hand("open_palm"), 0.2)
     assert f.update("open_palm", make_hand("open_palm"), 0.3) == []
-    assert Paused(False) in f.update("fist", make_hand("fist"), 0.4)
+    f.update("fist", make_hand("fist"), 0.4)
+    assert Paused(False) in f.update("fist", make_hand("fist"), 0.75)
 
 
 def test_debouncer_command_poses_need_more_frames():
