@@ -1,7 +1,7 @@
 import time
 from dataclasses import replace
 
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import QEvent, QRectF, QTimer, Qt
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QMainWindow, QPushButton, QStackedWidget,
                                QVBoxLayout, QWidget)
@@ -12,6 +12,7 @@ from . import theme as T
 from .alert import Alert
 from .collect import CollectPage
 from .live import LivePage
+from .mini import MiniCamera
 from .settings_page import SettingsPage
 from .setup import SetupPage
 from .train import TrainPage
@@ -63,7 +64,10 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(self.top)
 
         w = self.worker
+        self.mini = MiniCamera(self)
         w.frame.connect(self._on_frame)
+        w.frame.connect(self.mini.on_frame)
+        w.status.connect(self.mini.on_status)
         w.status.connect(self._on_status)
         w.error.connect(self._on_error)
         w.recorded.connect(lambda *a: self._page().on_recorded(*a) if hasattr(self._page(), 'on_recorded') else None)
@@ -196,6 +200,18 @@ class MainWindow(QMainWindow):
         if name in ("Muted", "Unmuted", "Play / pause", "Forward", "Back") or name.startswith(("Opening", "Closing", "Minimizing", "Letter")):
             self.alert.show_message(name, warn=name in ("Muted", "Letter not clear, draw it bigger"))
 
+    def changeEvent(self, e):
+        if e.type() in (QEvent.WindowStateChange, QEvent.ActivationChange):
+            QTimer.singleShot(0, self._place_mini)  # state settles after the event
+        super().changeEvent(e)
+
+    def _place_mini(self):
+        if self.isActiveWindow() and not self.isMinimized():
+            self.mini.closed = False
+            self.mini.hide()
+        elif not self.mini.closed and self.top.currentIndex() == 0:
+            self.mini.show()
+
     def _on_error(self, msg):
         for p in self.pages[:2] + [self.setup]:
             p.on_error(msg)
@@ -219,5 +235,6 @@ class MainWindow(QMainWindow):
         self.pages[3].load_values()
 
     def closeEvent(self, e):
+        self.mini.close()
         self.worker.stop()
         super().closeEvent(e)

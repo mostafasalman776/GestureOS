@@ -25,6 +25,7 @@ class Settings:
     volume_closed: float = 0.15
     volume_open: float = 1.10
     mute_hold: float = 1.0  # s
+    mini_pos: tuple = ()  # x, y of the mini camera; empty = bottom right
 
 
 def load(path="settings.json") -> Settings:
@@ -35,8 +36,9 @@ def load(path="settings.json") -> Settings:
         return Settings()
     names = {f.name for f in fields(Settings)}
     d = {k: v for k, v in d.items() if k in names}
-    if "mouse_area" in d:
-        d["mouse_area"] = tuple(d["mouse_area"])  # JSON gives a list
+    for k in ("mouse_area", "mini_pos"):
+        if k in d:
+            d[k] = tuple(d[k])  # JSON gives a list
     return Settings(**d)
 
 
