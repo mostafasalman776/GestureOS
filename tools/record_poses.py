@@ -26,7 +26,9 @@ def main(out):
     cap = cv2.VideoCapture(s.camera_index, cv2.CAP_DSHOW)
     only = sys.argv[2:]  # pose names to record again, appended to out
     with open(out, "a" if only else "w", buffering=1, encoding="utf-8") as f:
-        for hand, pose in [p for p in SCRIPT if not only or p[1] in only]:
+        # a name outside SCRIPT (a letter, e.g. N) is recorded on the right hand: draw it again and again
+        extra = [("Right", n) for n in only if n not in {p for _, p in SCRIPT}]
+        for hand, pose in [p for p in SCRIPT if not only or p[1] in only] + extra:
             start = time.monotonic()
             while (el := time.monotonic() - start) < READY + HOLD:
                 ok, bgr = cap.read()
