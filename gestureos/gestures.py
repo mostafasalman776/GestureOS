@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from .features import bend_angles, tip_distance
 from .letters import recognize
-from .poses import pinky_up, thumb_out, thumbs_up
+from .poses import pinky_up, thumb_out, thumb_side, thumbs_up
 
 
 @dataclass(frozen=True)
@@ -51,6 +51,14 @@ class PlayPause: pass
 
 
 @dataclass(frozen=True)
+class SeekForward: pass
+
+
+@dataclass(frozen=True)
+class SeekBack: pass
+
+
+@dataclass(frozen=True)
 class Letter:
     ch: str | None  # None: drawn but not clear enough to act on
 
@@ -80,6 +88,7 @@ class Debouncer:
 _BETA = 0.5  # coords are 0..1, so beta must be far larger than the usual pixel-space 0.007-0.02
 _STRAIGHT = 2.3  # rad, same as the rules classifier
 _LIKE_HOLD = 0.3  # s of thumbs up on the volume hand for media play / pause
+_SEEK_REPEAT = 0.5  # s between video skips while the thumb stays sideways (first skip after _LIKE_HOLD)
 _VOL_STEP = 0.05  # volume moves in 5 % steps
 _VOL_ROLLBACK = 0.3  # s of level to undo when the volume pose ends
 _SCROLL_DEAD = 0.015  # frame height around the start point that does not scroll
@@ -338,11 +347,23 @@ class VolumeFSM:
         self.hist = []  # (t, level sent)
         self.was_volume = False
         self.like_t, self.liked = None, False
+        self.seek_side, self.seek_next = 0, None
 
     def update(self, pose, lm, t):
         acts = []
         if pose is not None and lm is not None and thumbs_up(lm):
             pose = "thumbs_up"  # the model reads it as a fist, which would mute
+        side = thumb_side(lm) if pose not in (None, "thumbs_up") and lm is not None else 0
+        if side:
+            pose = "seek"  # the model reads it as a fist, which would mute
+            if side != self.seek_side:
+                self.seek_side, self.seek_next = side, t + _LIKE_HOLD
+            if t >= self.seek_next:
+                # mirrored frame: image right is the user's right
+                acts.append(SeekForward() if (side > 0) == self.s.mirror else SeekBack())
+                self.seek_next = t + _SEEK_REPEAT
+        else:
+            self.seek_side = 0
         if pose == "thumbs_up":
             self.like_t = t if self.like_t is None else self.like_t
             if not self.liked and t - self.like_t >= _LIKE_HOLD:

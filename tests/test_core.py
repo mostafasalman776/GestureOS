@@ -642,3 +642,18 @@ def test_unlabelled_pinch_still_clicks_but_a_closing_fist_does_not():
     fist[4] = fist[8]  # thumb resting on the curled index
     g.update("none", fist, 0.1)
     assert not g.pinching
+
+
+def test_left_thumb_sideways_skips_the_video_and_repeats_while_held():
+    from gestureos.poses import thumb_side, thumbs_up
+    right = make_hand("fist")
+    right[1:5] = [(0.3, -0.2, 0), (0.8, -0.3, 0), (1.3, -0.35, 0), (1.8, -0.4, 0)]  # thumb pointing right
+    left = right.copy()
+    left[:, 0] *= -1
+    assert thumb_side(right) == 1 and thumb_side(left) == -1 and not thumbs_up(right)
+    assert thumb_side(make_hand("fist")) == 0 and thumb_side(make_hand("open_palm")) == 0
+    f = VolumeFSM(S)  # mirrored frame by default: image right is the user's right
+    acts = [a for k in range(31) for a in f.update("fist", right, k / 30)]  # held 1 s; the model says fist
+    assert acts == [SeekForward(), SeekForward()]  # after 0.3 s, then every 0.5 s, and no mute
+    acts = [a for k in range(12) for a in f.update("fist", left, 2 + k / 30)]
+    assert acts == [SeekBack()]

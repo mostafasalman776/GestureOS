@@ -24,6 +24,18 @@ def thumbs_up(lm) -> bool:
                 and lm[4, 1] < np.delete(lm[:, 1], 4).min())
 
 
+def thumb_side(lm) -> int:
+    """+1 thumb pointing to image right, -1 to image left, 0 otherwise: four fingers folded, thumb out
+    and mostly horizontal. Checked by shape; the classifier calls it a fist."""
+    # like thumbs up turned sideways: the thumb straight and its tip the outermost point of the hand, so the
+    # thumb tucked across a fist (also horizontal) does not count
+    dx, dy = lm[4, 0] - lm[2, 0], lm[4, 1] - lm[2, 1]
+    if not ((bend_angles(lm)[1:] < _STRAIGHT).all() and thumb_out(lm) and abs(dx) > 1.5 * abs(dy)):
+        return 0
+    rest = np.delete(lm[:, 0], 4)
+    return 1 if dx > 0 and lm[4, 0] > rest.max() else -1 if dx < 0 and lm[4, 0] < rest.min() else 0
+
+
 def rules_classify(lm, settings):
     ang = bend_angles(lm)
     # thumb also has to point away from the palm, its IP angle alone is too easy to fool

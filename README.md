@@ -25,6 +25,7 @@ Control your Windows computer with your hands through a webcam. The right hand d
 | Left | L shape, open or close thumb and index | Volume |
 | Left | Fist for 1 s | Mute or unmute |
 | Left | Thumbs up | Play or pause the last media (browser, Spotify) |
+| Left | Thumb pointing right / left | Skip the video forward / back (arrow keys, repeats every 0.5 s while held) |
 | Right | Pinky up alone, draw a letter, fold the pinky | B Brave, S Spotify, O File Explorer, N Notepad, W close window, M minimize window |
 
 Keyboard: `Space` pauses control, `L` shows or hides the landmarks, `H` swaps the hands.

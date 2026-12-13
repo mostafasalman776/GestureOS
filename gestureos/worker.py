@@ -9,7 +9,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen
 
 from . import dataset, features, model as pose_model, paths
 from .controller import OSController
-from .gestures import (COMMAND_POSES, DoubleClick, DragEnd, DragStart, Debouncer, LeftClick, Letter, MouseFSM, Paused, PlayPause, frame_edge, RightClick,
+from .gestures import (SeekBack, SeekForward, COMMAND_POSES, DoubleClick, DragEnd, DragStart, Debouncer, LeftClick, Letter, MouseFSM, Paused, PlayPause, frame_edge, RightClick,
                        SetVolume, ToggleMute, VolumeFSM)
 from .letters import ACTIONS as LETTER_ACTIONS
 from .poses import rules_classify
@@ -31,7 +31,8 @@ DOT = {**{i: THUMB for i in (1, 2, 3, 4)}, **{i: INDEX for i in (5, 6, 7, 8)},
        **{i: MIDDLE for i in (9, 10, 11, 12)}, **{i: RING for i in (13, 14, 15, 16)},
        **{i: PINKY for i in (17, 18, 19, 20)}, 0: PALM}
 LOGGED = {LeftClick: "Left click", DoubleClick: "Double click", RightClick: "Right click", DragStart: "Drag start",
-          DragEnd: "Drag end", ToggleMute: "Mute toggled", PlayPause: "Play / pause"}
+          DragEnd: "Drag end", ToggleMute: "Mute toggled", PlayPause: "Play / pause", SeekForward: "Forward",
+          SeekBack: "Back"}
 
 
 def to_qimage(bgr, hands, draw: bool, stroke=None) -> QImage:

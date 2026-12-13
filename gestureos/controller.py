@@ -5,6 +5,7 @@ import os
 import pyautogui
 
 from .gestures import (DoubleClick, DragEnd, DragStart, LeftClick, Letter, Move, Paused, PlayPause, RightClick, Scroll,
+                       SeekBack, SeekForward,
                        SetVolume, ToggleMute)
 
 pyautogui.FAILSAFE = False   # the cursor reaches screen corners by design; Space pauses control
@@ -85,6 +86,8 @@ class OSController:
                 ctypes.windll.user32.ShowWindow(hwnd, 6)  # SW_MINIMIZE
         elif isinstance(a, PlayPause):
             pyautogui.press("playpause")  # Windows sends it to the last media session: browser, Spotify, ...
+        elif isinstance(a, (SeekForward, SeekBack)):
+            pyautogui.press("right" if isinstance(a, SeekForward) else "left")  # players skip on the arrows; goes to the front window
         elif isinstance(a, Scroll):
             pyautogui.scroll(a.clicks * 120)
         elif isinstance(a, SetVolume) and self.volume:
