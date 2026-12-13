@@ -604,3 +604,19 @@ def test_flow_follows_a_hand_mediapipe_lost():
     hand[:, 1] = 0.35 + (hand[:, 1] - hand[:, 1].min()) / np.ptp(hand[:, 1]) * 0.28
     dx, dy = flow_shift(img, moved, hand)
     assert abs(dx * 320 - 10) < 1.5 and abs(dy * 240 - 6) < 1.5
+
+
+def test_a_hand_that_left_the_frame_is_not_followed():
+    import cv2
+    from gestureos.tracker import Hand, HandTracker
+    t = HandTracker.__new__(HandTracker)
+    t._gray, t._last = None, {}
+    rng = np.random.default_rng(0)
+    img = cv2.cvtColor(cv2.GaussianBlur(rng.integers(0, 255, (480, 640)).astype(np.uint8), (9, 9), 3), cv2.COLOR_GRAY2BGR)
+    hand = make_hand("fist") * 0.2 + (0.4, 0.4, 0)
+    t._coast([Hand("Right", hand, 0.9)], img)
+    assert t._coast([], np.roll(img, 8, 1))[0].lm[0, 0] > hand[0, 0]  # blurred mid-frame and moving: followed
+    assert t._coast([], np.roll(img, 8, 1)) == []  # nothing moves there any more: gone
+    edge = make_hand("fist") * 0.2 + (0.86, 0.4, 0)  # touching the right border
+    t._coast([Hand("Right", edge, 0.9)], img)
+    assert t._coast([], np.roll(img, 8, 1)) == []  # left the frame, not blurred

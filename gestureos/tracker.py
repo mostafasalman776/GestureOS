@@ -1,4 +1,5 @@
 """MediaPipe hand tracking. Uses mediapipe.solutions.hands, or Tasks HandLandmarker when solutions is gone."""
+import math
 import sys
 import time
 from collections import Counter, deque
@@ -75,6 +76,12 @@ def drop_faces(hands, faces, before=(), now=0.0):
 
 
 _COAST = 1.0  # s a lost hand is followed by optical flow before it counts as gone
+_EDGE = 0.04  # a hand last seen this close to the frame border has left the frame, not blurred
+_STILL = 0.003  # flow per frame below this: nothing is moving there, so the hand is gone (a still hand is not blurred)
+
+
+def at_edge(lm):
+    return lm[:, 0].min() < _EDGE or lm[:, 1].min() < _EDGE or lm[:, 0].max() > 1 - _EDGE or lm[:, 1].max() > 1 - _EDGE
 
 
 def flow_shift(prev, gray, lm):
@@ -163,13 +170,13 @@ class HandTracker:
         for label, (h, seen) in list(self._last.items()):
             if any(o.label == label for o in hands):
                 continue
-            if prev is None or now - seen > _COAST:
+            d = None if prev is None or now - seen > _COAST or at_edge(h.lm) else flow_shift(prev, gray, h.lm)
+            if d is None or math.hypot(*d) < _STILL:
+                # left the frame (last seen at its edge, or nothing moving where it was): gone, not blurred
                 del self._last[label]
                 continue
-            d = flow_shift(prev, gray, h.lm)
-            if d is not None:
-                h = replace(h, lm=h.lm + (d[0], d[1], 0.0), score=0.0)
-                self._last[label] = (h, seen)
+            h = replace(h, lm=h.lm + (d[0], d[1], 0.0), score=0.0)
+            self._last[label] = (h, seen)
             out.append(h)
         return out
 
